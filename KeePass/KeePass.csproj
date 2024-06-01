@@ -353,6 +353,9 @@
     <Compile Include="..\KeePassLib\Utility\AppLogEx.cs">
       <Link>KeePassLib\Utility\AppLogEx.cs</Link>
     </Compile>
+    <Compile Include="..\KeePassLib\Utility\ExtendedException.cs">
+      <Link>KeePassLib\Utility\ExtendedException.cs</Link>
+    </Compile>
     <Compile Include="..\KeePassLib\Utility\GfxUtil.cs">
       <Link>KeePassLib\Utility\GfxUtil.cs</Link>
     </Compile>
@@ -398,9 +401,12 @@
     <Compile Include="App\Configuration\AceTrayIcon.cs" />
     <Compile Include="App\Configuration\AceUI.cs" />
     <Compile Include="App\Configuration\AppConfigEx.cs" />
+    <Compile Include="App\Configuration\AppConfigEx.Sections.cs" />
     <Compile Include="App\Configuration\AppConfigSerializer.cs" />
+    <Compile Include="App\Configuration\AppEnforcedConfig.cs" />
     <Compile Include="DataExchange\CsvStreamReader.cs" />
     <Compile Include="DataExchange\CsvStreamReaderEx.cs" />
+    <Compile Include="DataExchange\CsvStreamWriter.cs" />
     <Compile Include="DataExchange\CsvTableEntryReader.cs" />
     <Compile Include="DataExchange\CsvTableObjectReader.cs" />
     <Compile Include="DataExchange\ExportUtil.cs" />
@@ -430,6 +436,7 @@
     <Compile Include="DataExchange\Formats\KeePassXml2x.cs" />
     <Compile Include="DataExchange\Formats\KeePassXXml041.cs" />
     <Compile Include="DataExchange\Formats\KeeperJson16.cs" />
+    <Compile Include="DataExchange\Formats\KeyFolderXml1.cs" />
     <Compile Include="DataExchange\Formats\LastPassCsv2.cs" />
     <Compile Include="DataExchange\Formats\MozillaBookmarksHtml100.cs" />
     <Compile Include="DataExchange\Formats\MozillaBookmarksJson100.cs" />
@@ -437,6 +444,7 @@
     <Compile Include="DataExchange\Formats\NetworkPwMgrCsv4.cs" />
     <Compile Include="DataExchange\Formats\NortonIdSafeCsv2013.cs" />
     <Compile Include="DataExchange\Formats\NPasswordNpw102.cs" />
+    <Compile Include="DataExchange\Formats\OnePw1Pux8.cs" />
     <Compile Include="DataExchange\Formats\OnePwProCsv599.cs" />
     <Compile Include="DataExchange\Formats\PassKeeper12.cs" />
     <Compile Include="DataExchange\Formats\PinsTxt450.cs" />
@@ -489,6 +497,18 @@
     </Compile>
     <Compile Include="Forms\AboutForm.Designer.cs">
       <DependentUpon>AboutForm.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Forms\OptionsEnfForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Forms\OptionsEnfForm.Designer.cs">
+      <DependentUpon>OptionsEnfForm.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Forms\OtpGeneratorForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Forms\OtpGeneratorForm.Designer.cs">
+      <DependentUpon>OtpGeneratorForm.cs</DependentUpon>
     </Compile>
     <Compile Include="Forms\_Accessories.cs" />
     <Compile Include="Forms\AutoTypeCtxForm.cs">
@@ -810,9 +830,14 @@
     <Compile Include="Plugins\PlgxPlugin.cs" />
     <Compile Include="Resources\KPRes.cs" />
     <Compile Include="Resources\KPRes.Generated.cs" />
+    <Compile Include="UI\AccessibilityEx.cs" />
+    <Compile Include="UI\AccessKeyManagerEx.cs" />
     <Compile Include="UI\AsyncPwListUpdate.cs" />
     <Compile Include="UI\BackgroundForm.cs">
       <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="UI\ColorButtonEx.cs">
+      <SubType>Component</SubType>
     </Compile>
     <Compile Include="UI\ColorMenuItem.cs">
       <SubType>Component</SubType>
@@ -848,7 +873,9 @@
     <Compile Include="UI\ExpiryControlGroup.cs" />
     <Compile Include="UI\FileDialogsEx.cs" />
     <Compile Include="UI\FileIcons.cs" />
+    <Compile Include="UI\FontControlGroup.cs" />
     <Compile Include="UI\FontUtil.cs" />
+    <Compile Include="UI\FormDataExchange.cs" />
     <Compile Include="UI\GlobalWindowManager.cs" />
     <Compile Include="UI\IconColorizer.cs" />
     <Compile Include="UI\IGwmWindow.cs" />
@@ -879,6 +906,7 @@
       <SubType>Component</SubType>
     </Compile>
     <Compile Include="UI\StatusUtil.cs" />
+    <Compile Include="UI\SuspendLayoutScope.cs" />
     <Compile Include="UI\TabControlEx.cs">
     </Compile>
     <Compile Include="UI\TaskbarList.cs" />
@@ -890,11 +918,15 @@
     <Compile Include="UI\ToolStripRendering\VisualStyleTsr.cs" />
     <Compile Include="UI\ToolStripRendering\Win10Tsr.cs" />
     <Compile Include="UI\ToolStripRendering\Win81Tsr.cs" />
+    <Compile Include="UI\UIElementSearchBoxEx.cs">
+      <SubType>Component</SubType>
+    </Compile>
     <Compile Include="UI\UISystemFonts.cs" />
     <Compile Include="UI\VistaTaskDialog.cs">
     </Compile>
     <Compile Include="Util\Archive\ImageArchive.cs" />
     <Compile Include="Util\Archive\XspArchive.cs" />
+    <Compile Include="Util\Archive\ZipArchiveEx.cs" />
     <Compile Include="Util\AutoTypeCtx.cs" />
     <Compile Include="Util\BinaryDataClassifier.cs" />
     <Compile Include="Util\BinaryDataUtil.cs" />
@@ -1037,9 +1069,15 @@
       <SubType>Designer</SubType>
       <DependentUpon>MainForm.cs</DependentUpon>
     </EmbeddedResource>
+    <EmbeddedResource Include="Forms\OptionsEnfForm.resx">
+      <DependentUpon>OptionsEnfForm.cs</DependentUpon>
+    </EmbeddedResource>
     <EmbeddedResource Include="Forms\OptionsForm.resx">
       <SubType>Designer</SubType>
       <DependentUpon>OptionsForm.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Forms\OtpGeneratorForm.resx">
+      <DependentUpon>OtpGeneratorForm.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="Forms\PluginsForm.resx">
       <SubType>Designer</SubType>
@@ -1146,6 +1184,7 @@
     <Compile Include="Ecas\IEcasParameterized.cs" />
     <Compile Include="Util\CriticalSectionEx.cs" />
     <Compile Include="Util\CustomResourceManager.cs" />
+    <Compile Include="Util\DiffUtil.cs" />
     <Compile Include="Util\EmergencySheet.cs" />
     <Compile Include="Util\EntryMenu.cs" />
     <Compile Include="Util\EntryTemplates.cs" />
@@ -1422,6 +1461,6 @@
   </Target>
   -->
   <PropertyGroup>
-    <PostBuildEvent>"$(FrameworkSDKDir)bin\sgen.exe" /assembly:"$(TargetPath)" /force /nologo /compiler:/keycontainer:VS_KEY_27A70973F3FC3787 /compiler:/delaysign-</PostBuildEvent>
+    <PostBuildEvent>"$(FrameworkSDKDir)bin\sgen.exe" /assembly:"$(TargetPath)" /force /nologo /compiler:/keycontainer:VS_KEY_8C26407DBC890166 /compiler:/delaysign-</PostBuildEvent>
   </PropertyGroup>
 </Project>

@@ -1,6 +1,6 @@
 /*
   KeePass Password Safe - The Open-Source Password Manager
-  Copyright (C) 2003-2022 Dominik Reichl <dominik.reichl@t-online.de>
+  Copyright (C) 2003-2024 Dominik Reichl <dominik.reichl@t-online.de>
 
   This program is free software; you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -49,12 +49,12 @@ namespace KeePass.Forms
 		private PwUuid m_pwCustomIconID = PwUuid.Zero;
 		private StringDictionaryEx m_sdCustomData = null;
 
-		private ExpiryControlGroup m_cgExpiry = new ExpiryControlGroup();
+		private readonly ExpiryControlGroup m_cgExpiry = new ExpiryControlGroup();
 
 		private GroupFormTab m_gftInit = GroupFormTab.None;
 		[Browsable(false)]
 		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-		[DefaultValue((object)GroupFormTab.None)]
+		[DefaultValue(GroupFormTab.None)]
 		internal GroupFormTab InitialTab
 		{
 			// get { return m_gftInit; } // Internal, uncalled
@@ -100,8 +100,7 @@ namespace KeePass.Forms
 			UIUtil.SetToolTip(m_ttRect, m_btnIcon, KPRes.SelectIcon, true);
 			UIUtil.SetToolTip(m_ttRect, m_btnAutoTypeEdit, KPRes.ConfigureKeystrokeSeq, true);
 
-			UIUtil.AccSetName(m_dtExpires, m_cbExpires);
-			UIUtil.AccSetName(m_tbDefaultAutoTypeSeq, m_rbAutoTypeOverride);
+			AccessibilityEx.SetContext(m_tbDefaultAutoTypeSeq, m_rbAutoTypeOverride);
 
 			m_tbName.Text = m_pwGroup.Name;
 

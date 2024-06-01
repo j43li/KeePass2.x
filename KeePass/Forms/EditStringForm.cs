@@ -1,6 +1,6 @@
 /*
   KeePass Password Safe - The Open-Source Password Manager
-  Copyright (C) 2003-2022 Dominik Reichl <dominik.reichl@t-online.de>
+  Copyright (C) 2003-2024 Dominik Reichl <dominik.reichl@t-online.de>
 
   This program is free software; you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -45,11 +45,11 @@ namespace KeePass.Forms
 		private ProtectedString m_psInitValue = null;
 		private PwDatabase m_pdContext = null;
 
-		private List<string> m_lSuggestedNames = new List<string>();
-		private List<string> m_lStdNames = PwDefs.GetStandardFields();
+		private readonly List<string> m_lSuggestedNames = new List<string>();
+		private readonly List<string> m_lStdNames = PwDefs.GetStandardFields();
 		private readonly char[] m_vInvalidChars = new char[] { '{', '}' };
 
-		private RichTextBoxContextMenu m_ctxValue = new RichTextBoxContextMenu();
+		private readonly RichTextBoxContextMenu m_ctxValue = new RichTextBoxContextMenu();
 		private PwGeneratorMenu m_pgm = null;
 
 		private bool m_bReadOnly = false;
@@ -170,11 +170,7 @@ namespace KeePass.Forms
 		{
 			m_ctxValue.Detach();
 
-			if(m_pgm != null)
-			{
-				m_pgm.Dispose();
-				m_pgm = null;
-			}
+			if(m_pgm != null) { m_pgm.Dispose(); m_pgm = null; }
 			else { Debug.Assert(false); }
 
 			GlobalWindowManager.RemoveWindow(this);

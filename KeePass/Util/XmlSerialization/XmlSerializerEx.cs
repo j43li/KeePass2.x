@@ -1,6 +1,6 @@
 ﻿/*
   KeePass Password Safe - The Open-Source Password Manager
-  Copyright (C) 2003-2022 Dominik Reichl <dominik.reichl@t-online.de>
+  Copyright (C) 2003-2024 Dominik Reichl <dominik.reichl@t-online.de>
 
   This program is free software; you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -123,18 +123,17 @@ namespace KeePass.Util.XmlSerialization
 		internal static string GetXmlName(MemberInfo mi)
 		{
 			object[] vAttribs = mi.GetCustomAttributes(true);
-			string strXmlName = mi.Name;
 
-			XmlTypeAttribute xmlType = GetAttribute<XmlTypeAttribute>(vAttribs);
-			if(xmlType != null) strXmlName = xmlType.TypeName;
-			XmlRootAttribute xmlRoot = GetAttribute<XmlRootAttribute>(vAttribs);
-			if(xmlRoot != null) strXmlName = xmlRoot.ElementName;
-			XmlArrayAttribute xmlArray = GetAttribute<XmlArrayAttribute>(vAttribs);
-			if(xmlArray != null) strXmlName = xmlArray.ElementName;
-			XmlElementAttribute xmlElement = GetAttribute<XmlElementAttribute>(vAttribs);
-			if(xmlElement != null) strXmlName = xmlElement.ElementName;
+			XmlTypeAttribute xt = GetAttribute<XmlTypeAttribute>(vAttribs);
+			if(xt != null) return xt.TypeName;
+			XmlRootAttribute xr = GetAttribute<XmlRootAttribute>(vAttribs);
+			if(xr != null) return xr.ElementName;
+			XmlArrayAttribute xa = GetAttribute<XmlArrayAttribute>(vAttribs);
+			if(xa != null) return xa.ElementName;
+			XmlElementAttribute xe = GetAttribute<XmlElementAttribute>(vAttribs);
+			if(xe != null) return xe.ElementName;
 
-			return strXmlName;
+			return mi.Name;
 		}
 
 		private sealed class XmlsTypeInfo
@@ -157,7 +156,7 @@ namespace KeePass.Util.XmlSerialization
 				// m_strWriteCode = string.Empty;
 			}
 
-			public XmlsTypeInfo(Type t, string strReadCode, string strWriteCode)
+			public XmlsTypeInfo(Type t, string strReadCode, string _)
 			{
 				m_t = t;
 				m_strReadCode = (strReadCode ?? string.Empty);
@@ -188,10 +187,11 @@ namespace KeePass.Util.XmlSerialization
 			AppendLine(sb, "' ', '\\t', '\\r', '\\n', '|', ',', ';', ':'", ref t);
 			AppendLine(sb, "};", ref t, -1, 0);
 
-			Dictionary<string, XmlsTypeInfo> d =
-				new Dictionary<string, XmlsTypeInfo>();
-			d[typeof(AppConfigEx).FullName] = new XmlsTypeInfo(typeof(AppConfigEx));
-			d[typeof(KPTranslation).FullName] = new XmlsTypeInfo(typeof(KPTranslation));
+			Dictionary<string, XmlsTypeInfo> d = new Dictionary<string, XmlsTypeInfo>
+			{
+				{ typeof(AppConfigEx).FullName, new XmlsTypeInfo(typeof(AppConfigEx)) },
+				{ typeof(KPTranslation).FullName, new XmlsTypeInfo(typeof(KPTranslation)) }
+			};
 
 			bool bTypeCreated = true;
 			while(bTypeCreated)

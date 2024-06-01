@@ -1,6 +1,6 @@
 ﻿/*
   KeePass Password Safe - The Open-Source Password Manager
-  Copyright (C) 2003-2022 Dominik Reichl <dominik.reichl@t-online.de>
+  Copyright (C) 2003-2024 Dominik Reichl <dominik.reichl@t-online.de>
 
   This program is free software; you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -89,12 +89,12 @@ namespace KeePass.Forms
 			m_cbInitiallyOn.Checked = m_trigger.InitiallyOn;
 			m_cbTurnOffAfterAction.Checked = m_trigger.TurnOffAfterAction;
 
-			UIUtil.AccSetName(m_btnEventMoveUp, KPRes.MoveUp);
-			UIUtil.AccSetName(m_btnEventMoveDown, KPRes.MoveDown);
-			UIUtil.AccSetName(m_btnConditionMoveUp, KPRes.MoveUp);
-			UIUtil.AccSetName(m_btnConditionMoveDown, KPRes.MoveDown);
-			UIUtil.AccSetName(m_btnActionMoveUp, KPRes.MoveUp);
-			UIUtil.AccSetName(m_btnActionMoveDown, KPRes.MoveDown);
+			AccessibilityEx.SetName(m_btnEventMoveUp, KPRes.MoveUp);
+			AccessibilityEx.SetName(m_btnEventMoveDown, KPRes.MoveDown);
+			AccessibilityEx.SetName(m_btnConditionMoveUp, KPRes.MoveUp);
+			AccessibilityEx.SetName(m_btnConditionMoveDown, KPRes.MoveDown);
+			AccessibilityEx.SetName(m_btnActionMoveUp, KPRes.MoveUp);
+			AccessibilityEx.SetName(m_btnActionMoveDown, KPRes.MoveDown);
 
 			UpdateListsEx(false);
 			EnableControlsEx();
@@ -131,13 +131,13 @@ namespace KeePass.Forms
 		private void OnBtnPrev(object sender, EventArgs e)
 		{
 			if(m_tabMain.SelectedIndex > 0)
-				m_tabMain.SelectedIndex = (m_tabMain.SelectedIndex - 1);
+				--m_tabMain.SelectedIndex;
 		}
 
 		private void OnBtnNext(object sender, EventArgs e)
 		{
 			if(m_tabMain.SelectedIndex < (m_tabMain.TabCount - 1))
-				m_tabMain.SelectedIndex = (m_tabMain.SelectedIndex + 1);
+				++m_tabMain.SelectedIndex;
 		}
 
 		private void EnableControlsEx()

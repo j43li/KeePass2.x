@@ -1,6 +1,6 @@
 /*
   KeePass Password Safe - The Open-Source Password Manager
-  Copyright (C) 2003-2022 Dominik Reichl <dominik.reichl@t-online.de>
+  Copyright (C) 2003-2024 Dominik Reichl <dominik.reichl@t-online.de>
 
   This program is free software; you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -32,7 +32,6 @@ using KeePass.App.Configuration;
 using KeePass.DataExchange;
 using KeePass.Ecas;
 using KeePass.Native;
-using KeePass.Plugins;
 using KeePass.Resources;
 using KeePass.UI;
 using KeePass.Util;
@@ -40,10 +39,8 @@ using KeePass.Util.Spr;
 
 using KeePassLib;
 using KeePassLib.Collections;
-using KeePassLib.Cryptography.Cipher;
 using KeePassLib.Cryptography.PasswordGenerator;
 using KeePassLib.Interfaces;
-using KeePassLib.Keys;
 using KeePassLib.Security;
 using KeePassLib.Serialization;
 using KeePassLib.Utility;
@@ -72,6 +69,7 @@ namespace KeePass.Forms
 		private bool m_bDraggingEntries = false;
 
 		private bool m_bBlockColumnUpdates = false;
+		private uint m_uBlockGroupSelectionEvent = 0;
 		private uint m_uBlockEntrySelectionEvent = 0;
 
 		private bool m_bForceExitOnce = false;
@@ -121,24 +119,19 @@ namespace KeePass.Forms
 			{
 				if(MonoWorkarounds.IsRequired(891029)) m_tabMain.Height += 5;
 
-				m_menuMain.SuspendLayout();
-				m_ctxGroupList.SuspendLayout();
-				m_ctxPwList.SuspendLayout();
-				m_ctxTray.SuspendLayout();
+				SuspendLayoutScope sls = new SuspendLayoutScope(false,
+					m_menuMain, m_ctxGroupList, m_ctxPwList, m_ctxTray);
 
 				GlobalWindowManager.InitializeForm(this);
 				Program.Translation.ApplyTo("KeePass.Forms.MainForm.m_menuMain", m_menuMain.Items);
-				Program.Translation.ApplyTo("KeePass.Forms.MainForm.m_ctxPwList", m_ctxPwList.Items);
 				Program.Translation.ApplyTo("KeePass.Forms.MainForm.m_ctxGroupList", m_ctxGroupList.Items);
+				Program.Translation.ApplyTo("KeePass.Forms.MainForm.m_ctxPwList", m_ctxPwList.Items);
 				Program.Translation.ApplyTo("KeePass.Forms.MainForm.m_ctxTray", m_ctxTray.Items);
 
 				AssignMenuShortcuts();
 				// Do not construct context menus here, otherwise TrlUtil sees them
 
-				m_ctxTray.ResumeLayout(true);
-				m_ctxPwList.ResumeLayout(true);
-				m_ctxGroupList.ResumeLayout(true);
-				m_menuMain.ResumeLayout(true);
+				sls.Dispose();
 			}
 		}
 
@@ -147,8 +140,22 @@ namespace KeePass.Forms
 		{
 			if(m_bFormLoadCalled && MonoWorkarounds.IsRequired(3574233558U)) return;
 			m_bFormLoadCalled = true;
-
 			m_bFormLoaded = false;
+
+			// Make a copy of the Maximized setting (because it might
+			// get changed when the window's position/size is restored)
+			bool bMaximize = Program.Config.MainWindow.Maximized;
+
+			Control[] vSls = new Control[] {
+				this, m_menuMain, m_ctxGroupList, m_ctxPwList, m_ctxTray,
+				m_toolMain, m_statusMain,
+				m_splitHorizontal, m_splitHorizontal.Panel1, m_splitHorizontal.Panel2,
+				m_splitVertical, m_splitVertical.Panel1, m_splitVertical.Panel2
+			};
+			if(MonoWorkarounds.IsRequired(2247))
+				vSls = MemUtil.Mid(vSls, 1, vSls.Length - 1);
+			SuspendLayoutScope sls = new SuspendLayoutScope(true, vSls);
+
 			GlobalWindowManager.CustomizeControl(this);
 			GlobalWindowManager.CustomizeFormHandleCreated(this, true, true);
 
@@ -182,15 +189,15 @@ namespace KeePass.Forms
 
 			m_ctxEntryPreviewContextMenu.Attach(m_richEntryView, this);
 
-			m_dynStringsMenu = new DynamicMenu(m_menuEntryCopyString.DropDownItems);
-			m_dynStringsMenu.MenuClick += this.OnCopyCustomString;
-			m_dynStringsCtx = new DynamicMenu(m_ctxEntryCopyString.DropDownItems);
-			m_dynStringsCtx.MenuClick += this.OnCopyCustomString;
+			m_dynStringsMenu = new DynamicMenu(m_menuEntryOtherData.DropDownItems);
+			m_dynStringsMenu.MenuClick += this.OnEntryStringClick;
+			m_dynStringsCtx = new DynamicMenu(m_ctxEntryOtherData.DropDownItems);
+			m_dynStringsCtx.MenuClick += this.OnEntryStringClick;
 
 			m_dynBinariesMenu = new DynamicMenu(m_menuEntryAttachments.DropDownItems);
-			m_dynBinariesMenu.MenuClick += this.OnEntryBinaryOpen;
+			m_dynBinariesMenu.MenuClick += this.OnEntryBinaryClick;
 			m_dynBinariesCtx = new DynamicMenu(m_ctxEntryAttachments.DropDownItems);
-			m_dynBinariesCtx.MenuClick += this.OnEntryBinaryOpen;
+			m_dynBinariesCtx.MenuClick += this.OnEntryBinaryClick;
 
 			m_dynFindTagsMenu = new DynamicMenu(m_menuFindTag.DropDownItems);
 			m_dynFindTagsMenu.MenuClick += this.OnShowEntriesByTag;
@@ -223,13 +230,38 @@ namespace KeePass.Forms
 				@"{USERNAME}{TAB}{PASSWORD}",
 				@"{USERNAME}{TAB}{PASSWORD}{ENTER}",
 				@"{USERNAME}{TAB}{TAB}{PASSWORD}",
-				@"{USERNAME}{TAB}{TAB}{PASSWORD}{ENTER}"
+				@"{USERNAME}{TAB}{TAB}{PASSWORD}{ENTER}",
+				null,
+				EntryUtil.HotpPlh, EntryUtil.TotpPlh
 			};
+			AccessKeyManagerEx akAdvSeq = new AccessKeyManagerEx();
 			Bitmap bmpAutoType = Properties.Resources.B16x16_KTouch;
 			foreach(string strAdvSeq in vAdvSeq)
 			{
-				m_dynAutoTypeAdvMenu.AddItem(strAdvSeq, bmpAutoType);
-				m_dynAutoTypeAdvCtx.AddItem(strAdvSeq, bmpAutoType);
+				if(strAdvSeq == null)
+				{
+					m_dynAutoTypeAdvMenu.AddSeparator();
+					m_dynAutoTypeAdvCtx.AddSeparator();
+				}
+				else
+				{
+					string str = akAdvSeq.CreateText(strAdvSeq, true);
+					ToolStripMenuItem tsmiM = m_dynAutoTypeAdvMenu.AddItem(
+						str, bmpAutoType, strAdvSeq);
+					ToolStripMenuItem tsmiC = m_dynAutoTypeAdvCtx.AddItem(
+						str, bmpAutoType, strAdvSeq);
+
+					if(strAdvSeq == EntryUtil.HotpPlh)
+					{
+						m_tsmiAutoTypeHotpMenu = tsmiM;
+						m_tsmiAutoTypeHotpCtx = tsmiC;
+					}
+					else if(strAdvSeq == EntryUtil.TotpPlh)
+					{
+						m_tsmiAutoTypeTotpMenu = tsmiM;
+						m_tsmiAutoTypeTotpCtx = tsmiC;
+					}
+				}
 			}
 
 			m_dynOpenUrlMenu = new OpenWithMenu(m_menuEntryUrl);
@@ -238,10 +270,10 @@ namespace KeePass.Forms
 
 			EntryTemplates.Init(m_tbAddEntry);
 
-			UIUtil.ConfigureTbButton(m_tbNewDatabase, KPRes.ToolBarNew, null, m_menuFileNew);
-			UIUtil.ConfigureTbButton(m_tbOpenDatabase, KPRes.ToolBarOpen, null, m_menuFileOpenLocal);
-			UIUtil.ConfigureTbButton(m_tbSaveDatabase, KPRes.Save, null, m_menuFileSave);
-			UIUtil.ConfigureTbButton(m_tbSaveAll, KPRes.ToolBarSaveAll, null, null);
+			UIUtil.ConfigureTbButton(m_tbNewDatabase, KPRes.NewDatabase, null, m_menuFileNew);
+			UIUtil.ConfigureTbButton(m_tbOpenDatabase, KPRes.OpenDatabase, null, m_menuFileOpenLocal);
+			UIUtil.ConfigureTbButton(m_tbSaveDatabase, KPRes.SaveDatabase, null, m_menuFileSave);
+			UIUtil.ConfigureTbButton(m_tbSaveAll, KPRes.SaveAllDatabases, null, null);
 			UIUtil.ConfigureTbButton(m_tbAddEntry, KPRes.AddEntry, null, m_menuEntryAdd);
 			UIUtil.ConfigureTbButton(m_tbCopyUserName, KPRes.CopyUserName, null, m_menuEntryCopyUserName);
 			UIUtil.ConfigureTbButton(m_tbCopyPassword, KPRes.CopyPasswordMenu, null, m_menuEntryCopyPassword);
@@ -253,7 +285,7 @@ namespace KeePass.Forms
 			UIUtil.ConfigureTbButton(m_tbLockWorkspace, KPRes.LockMenuLock, null, m_menuFileLock);
 			UIUtil.ConfigureTbButton(m_tbQuickFind, null, KPRes.SearchQuickPrompt +
 				" (" + KPRes.KeyboardKeyCtrl + "+E)", null);
-			UIUtil.ConfigureTbButton(m_tbCloseTab, KPRes.Close, null, m_menuFileClose);
+			UIUtil.ConfigureTbButton(m_tbCloseTab, KPRes.CloseDatabase, null, m_menuFileClose);
 
 			CopyMenuItemText(m_tbAddEntryDefault, m_menuEntryAdd, null);
 			CopyMenuItemText(m_tbOpenUrlDefault, m_menuEntryOpenUrl, KPRes.OpenUrl);
@@ -265,10 +297,6 @@ namespace KeePass.Forms
 			bool bVisible = Program.Config.MainWindow.ToolBar.Show;
 			m_toolMain.Visible = bVisible;
 			UIUtil.SetChecked(m_menuViewShowToolBar, bVisible);
-
-			// Make a copy of the maximized setting (the configuration item might
-			// get changed when the window's position/size is restored)
-			bool bMaximizedSetting = Program.Config.MainWindow.Maximized;
 
 			int wndX = Program.Config.MainWindow.X;
 			int wndY = Program.Config.MainWindow.Y;
@@ -326,6 +354,8 @@ namespace KeePass.Forms
 			ctxHeader.Items.Add(tsmiCfgCol);
 			m_lvEntries.HeaderContextMenuStrip = ctxHeader;
 
+			m_lvEntries.UseAlternatingItemStyles = true;
+
 			m_pListSorter = Program.Config.MainWindow.ListSorting;
 			if((m_pListSorter.Column >= 0) && (m_pListSorter.Order != SortOrder.None))
 				m_lvEntries.ListViewItemSorter = m_pListSorter;
@@ -360,6 +390,10 @@ namespace KeePass.Forms
 			imgC = UIUtil.CreateColorBitmap24(w, h, AppDefs.NamedEntryColor.LightYellow);
 			m_milMain.SetImage(m_menuEntryColorLightYellow, imgC);
 
+			Debug.Assert(m_menuToolsOptionsEnf.Image == null);
+			m_menuToolsOptionsEnf.Image = UIUtil.AddShieldOverlay(
+				Properties.Resources.B16x16_Misc);
+
 			Debug.Assert(!m_tvGroups.ShowRootLines); // See designer
 			// m_lvEntries.GridLines = mw.ShowGridLines;
 			if(UIUtil.VistaStyleListsSupported)
@@ -372,23 +406,6 @@ namespace KeePass.Forms
 			}
 
 			// m_tvGroups.QueryToolTip = UIUtil.GetPwGroupToolTipTN;
-
-			UpdateAlternatingBgColor();
-
-			m_statusPartProgress.Visible = false;
-
-			if(bMaximizedSetting)
-			{
-				if((this.WindowState == FormWindowState.Normal) && !IsTrayed())
-				{
-					// bool bVis = this.Visible;
-					// if(bVis) this.Visible = false;
-
-					UIUtil.SetWindowState(this, FormWindowState.Maximized);
-
-					// if(bVis) this.Visible = true;
-				}
-			}
 
 			try
 			{
@@ -419,58 +436,7 @@ namespace KeePass.Forms
 			m_sessionLockNotifier.Install(this.OnSessionLock);
 			IpcBroadcast.StartServer();
 
-			int nInitColProvCount = Program.ColumnProviderPool.Count;
-
-			m_pluginDefaultHost.Initialize(this, Program.CommandLineArgs,
-				CipherPool.GlobalPool);
-			m_pluginManager.Initialize(m_pluginDefaultHost);
-
-			m_pluginManager.UnloadAllPlugins();
-			if(AppPolicy.Current.Plugins)
-			{
-				ToolStripItemCollection tsicM = m_menuTools.DropDownItems;
-				int ciM = tsicM.Count;
-				ToolStripItem tsiPrevM = ((ciM >= 1) ? tsicM[ciM - 1] : null);
-
-				ToolStripItemCollection tsicGM = m_menuGroup.DropDownItems;
-				int ciGM = tsicGM.Count;
-				ToolStripItem tsiPrevGM = ((ciGM >= 1) ? tsicGM[ciGM - 1] : null);
-
-				ToolStripItemCollection tsicEM = m_menuEntry.DropDownItems;
-				int ciEM = tsicEM.Count;
-				ToolStripItem tsiPrevEM = ((ciEM >= 1) ? tsicEM[ciEM - 1] : null);
-
-				ToolStripItemCollection tsicGC = m_ctxGroupList.Items;
-				int ciGC = tsicGC.Count;
-				ToolStripItem tsiPrevGC = ((ciGC >= 1) ? tsicGC[ciGC - 1] : null);
-
-				ToolStripItemCollection tsicEC = m_ctxPwList.Items;
-				int ciEC = tsicEC.Count;
-				ToolStripItem tsiPrevEC = ((ciEC >= 1) ? tsicEC[ciEC - 1] : null);
-
-				ToolStripItemCollection tsicT = m_ctxTray.Items;
-				ToolStripItem tsiPrevT = m_ctxTrayOptions;
-
-				m_pluginManager.LoadAllPlugins();
-
-				m_pluginManager.AddMenuItems(PluginMenuType.Main, tsicM, tsiPrevM);
-				m_pluginManager.AddMenuItems(PluginMenuType.Group, tsicGM, tsiPrevGM);
-				m_pluginManager.AddMenuItems(PluginMenuType.Entry, tsicEM, tsiPrevEM);
-				m_pluginManager.AddMenuItems(PluginMenuType.Group, tsicGC, tsiPrevGC);
-				m_pluginManager.AddMenuItems(PluginMenuType.Entry, tsicEC, tsiPrevEC);
-				m_pluginManager.AddMenuItems(PluginMenuType.Tray, tsicT, tsiPrevT);
-			}
-
-			// Delete old files *after* loading plugins (when timestamps
-			// of loaded plugins have been updated already)
-			if(Program.Config.Application.Start.PluginCacheDeleteOld)
-				PlgxCache.DeleteOldFilesAsync();
-
-			if(Program.ColumnProviderPool.Count != nInitColProvCount)
-				UpdateColumnsEx(false);
-
 			HotKeyManager.Initialize(this);
-
 			HotKeyManager.RegisterHotKey(AppDefs.GlobalHotKeyId.AutoType,
 				(Keys)Program.Config.Integration.HotKeyGlobalAutoType);
 			HotKeyManager.RegisterHotKey(AppDefs.GlobalHotKeyId.AutoTypePassword,
@@ -482,6 +448,9 @@ namespace KeePass.Forms
 			HotKeyManager.RegisterHotKey(AppDefs.GlobalHotKeyId.EntryMenu,
 				(Keys)Program.Config.Integration.HotKeyEntryMenu);
 
+			m_statusMain.ShowItemToolTips = true;
+			m_statusPartInfo.AutoToolTip = true;
+			m_statusPartProgress.Visible = false;
 			m_statusClipboard.Visible = false;
 			UpdateClipboardStatus();
 
@@ -496,7 +465,6 @@ namespace KeePass.Forms
 				MonoWorkarounds.IsRequired(100001));
 			m_toolMain.LockHeight(true);
 
-			UpdateTrayIcon(false);
 			UpdateFindProfilesMenu(m_menuFindProfiles, true);
 			UpdateFindProfilesMenu(m_ctxGroupFindProfiles, true);
 			UpdateTagsMenu(m_dynFindTagsMenu, false, false, TagsMenuMode.EnsurePopupOnly);
@@ -504,9 +472,20 @@ namespace KeePass.Forms
 			UpdateTagsMenu(m_dynTagRemoveCtx, false, false, TagsMenuMode.EnsurePopupOnly);
 			UpdateEntryMoveMenu(m_dynMoveToGroupMenu, true);
 			UpdateEntryMoveMenu(m_dynMoveToGroupCtx, true);
-			UpdateUIState(false);
+
 			ApplyUICustomizations();
 			MonoWorkarounds.ApplyTo(this);
+			UpdateTrayIcon(false);
+			UpdateUIState(false);
+
+			LoadPlugins();
+
+			bool bCanMaximize = ((this.WindowState == FormWindowState.Normal) && !IsTrayed());
+			Debug.Assert(bCanMaximize);
+			if(bMaximize && bCanMaximize)
+				UIUtil.SetWindowState(this, FormWindowState.Maximized);
+
+			sls.Dispose();
 
 			ThreadPool.QueueUserWorkItem(new WaitCallback(OnFormLoadParallelAsync));
 
@@ -540,6 +519,12 @@ namespace KeePass.Forms
 			if(this.FormLoadPost != null)
 				this.FormLoadPost(this, EventArgs.Empty);
 			Program.TriggerSystem.RaiseEvent(EcasEventIDs.AppLoadPost);
+
+			// https://sourceforge.net/p/keepass/discussion/329220/thread/3b696041f8/
+			Debug.Assert(NativeLib.IsUnix() || ((NativeMethods.GetWindowStyle(
+				this.Handle) & NativeMethods.WS_VISIBLE) == 0));
+			Debug.Assert(m_bFormLoaded); // Otherwise Show() might be blocked
+			if(m_bHasBlockedShowWindow && this.Visible) Show();
 		}
 
 		private void OnFormShown(object sender, EventArgs e)
@@ -610,17 +595,15 @@ namespace KeePass.Forms
 
 			DatabaseSettingsForm dsf = new DatabaseSettingsForm();
 			dsf.InitEx(true, pd);
-			dr = dsf.ShowDialog();
+			dr = UIUtil.ShowDialogAndDestroy(dsf);
 			if((dr == DialogResult.Cancel) || (dr == DialogResult.Abort))
 			{
 				m_docMgr.CloseDatabase(pd);
 				try { m_docMgr.ActiveDocument = dsPrevActive; }
 				catch(Exception) { } // Fails if no database is open now
 				UpdateUI(false, null, true, null, true, null, false);
-				UIUtil.DestroyForm(dsf);
 				return;
 			}
-			UIUtil.DestroyForm(dsf);
 
 			AutoEnableVisualHiding(true);
 
@@ -730,10 +713,7 @@ namespace KeePass.Forms
 			UpdateUI(true, null, true, null, true, null, true);
 
 			if(this.FileCreated != null)
-			{
-				FileCreatedEventArgs ea = new FileCreatedEventArgs(pd);
-				this.FileCreated(this, ea);
-			}
+				this.FileCreated(this, new FileCreatedEventArgs(pd));
 		}
 
 		private void OnFileOpen(object sender, EventArgs e)
@@ -810,10 +790,7 @@ namespace KeePass.Forms
 			UIBlockInteraction(false);
 
 			if(this.FileSaved != null)
-			{
-				FileSavedEventArgs args = new FileSavedEventArgs(bSuccess, pd, eventGuid);
-				this.FileSaved(sender, args);
-			}
+				this.FileSaved(sender, new FileSavedEventArgs(bSuccess, pd, eventGuid));
 			if(bSuccess)
 				Program.TriggerSystem.RaiseEvent(EcasEventIDs.SavedDatabaseFile,
 					EcasProperty.Database, pd);
@@ -922,8 +899,7 @@ namespace KeePass.Forms
 
 		private void OnHelpAbout(object sender, EventArgs e)
 		{
-			AboutForm abf = new AboutForm();
-			UIUtil.ShowDialogAndDestroy(abf);
+			UIUtil.ShowDialogAndDestroy(new AboutForm());
 		}
 
 		private void OnEntryCopyUserName(object sender, EventArgs e)
@@ -955,20 +931,6 @@ namespace KeePass.Forms
 		private void OnEntryOpenUrl(object sender, EventArgs e)
 		{
 			PerformDefaultUrlAction(null, true);
-		}
-
-		private void OnEntrySaveAttachments(object sender, EventArgs e)
-		{
-			PwEntry[] vSelected = GetSelectedEntries();
-			if((vSelected == null) || (vSelected.Length == 0)) return;
-
-			FolderBrowserDialog fbd = UIUtil.CreateFolderBrowserDialog(KPRes.AttachmentsSave);
-
-			GlobalWindowManager.AddDialog(fbd);
-			if(fbd.ShowDialog() == DialogResult.OK)
-				EntryUtil.SaveEntryAttachments(vSelected, fbd.SelectedPath);
-			GlobalWindowManager.RemoveDialog(fbd);
-			fbd.Dispose();
 		}
 
 		private void OnEntryPerformAutoType(object sender, EventArgs e)
@@ -1082,28 +1044,35 @@ namespace KeePass.Forms
 			if(m_bRestart) WinUtil.Restart();
 		}
 
-		private void OnGroupsNodeClick(object sender, TreeNodeMouseClickEventArgs e)
+		private void OnGroupsAfterSelect(object sender, TreeViewEventArgs e)
 		{
-			if(e.Button == MouseButtons.Right)
-			{
-				m_tvGroups.SelectedNode = e.Node;
+			if(e == null) { Debug.Assert(false); return; }
+			if(m_uBlockGroupSelectionEvent != 0) return;
+
+			// PwGroup pg = GetSelectedGroup();
+			// Trace.WriteLine("OnGroupsAfterSelect: " + ((pg != null) ? pg.Name : "?"));
+
+			Debug.Assert(e.Node == m_tvGroups.SelectedNode);
+			SelectGroup(e.Node, true);
+		}
+
+		private void OnGroupsNodeMouseClick(object sender, TreeNodeMouseClickEventArgs e)
+		{
+			TreeNode tn = ((e != null) ? e.Node : null);
+			if(tn == null) { Debug.Assert(false); return; }
+
+			MouseButtons mb = e.Button;
+
+			TreeViewHitTestInfo hti = m_tvGroups.HitTest(e.Location);
+			if((hti != null) && (hti.Location == TreeViewHitTestLocations.PlusMinus) &&
+				(mb == MouseButtons.Left))
 				return;
-			}
 
-			if(e.Button != MouseButtons.Left) return;
-
-			TreeNode tn = e.Node;
-			if(tn != null)
-			{
-				PwGroup pg = (tn.Tag as PwGroup);
-				if(pg == null) { Debug.Assert(false); return; }
-				Debug.Assert((pg.ParentGroup != null) || (pg == m_docMgr.ActiveDatabase.RootGroup));
-
-				m_tvGroups.SelectedNode = tn; // KPB 1757850
-
-				pg.Touch(false);
-				UpdateUI(false, null, false, pg, true, pg, false);
-			}
+			// https://sourceforge.net/p/keepass/bugs/496/
+			// Furthermore, force updating the entry list (e.g. for the case when
+			// clicking on the selected group while displaying search results)
+			if((mb == MouseButtons.Left) || (mb == MouseButtons.Right))
+				SelectGroup(tn, true);
 		}
 
 		private void OnMenuChangeLanguage(object sender, EventArgs e)
@@ -1113,10 +1082,8 @@ namespace KeePass.Forms
 
 			if(UIUtil.ShowDialogAndDestroy(lf) == DialogResult.OK)
 			{
-				string str = KPRes.LanguageSelected + MessageService.NewParagraph +
-					KPRes.RestartKeePassQuestion;
-
-				if(MessageService.AskYesNo(str))
+				if(MessageService.AskYesNo(KPRes.LanguageSelected +
+					MessageService.NewParagraph + KPRes.RestartKeePassQuestion))
 				{
 					m_bRestart = true;
 					OnFileExit(sender, e);
@@ -1147,7 +1114,7 @@ namespace KeePass.Forms
 
 		private void OnPwListSelectedIndexChanged(object sender, EventArgs e)
 		{
-			if(m_uBlockEntrySelectionEvent > 0) return;
+			if(m_uBlockEntrySelectionEvent != 0) return;
 
 			// Always defer deselection updates (to ignore item deselect
 			// and reselect events when clicking on a selected item)
@@ -1274,10 +1241,10 @@ namespace KeePass.Forms
 
 		private void OnToolsOptions(object sender, EventArgs e)
 		{
+			Program.Config.Application.MostRecentlyUsed.MaxItemCount = m_mruList.MaxItemCount;
+
 			OptionsForm ofDlg = new OptionsForm();
 			ofDlg.InitEx(m_ilCurrentIcons, IsTrayed());
-
-			Program.Config.Application.MostRecentlyUsed.MaxItemCount = m_mruList.MaxItemCount;
 
 			if(ofDlg.ShowDialog() == DialogResult.OK)
 			{
@@ -1286,10 +1253,6 @@ namespace KeePass.Forms
 
 				m_tvGroups.ApplyOptions();
 				// m_lvEntries.GridLines = Program.Config.MainWindow.ShowGridLines;
-
-				UpdateAlternatingBgColor();
-				UIUtil.SetAlternatingBgColors(m_lvEntries, m_clrAlternateItemBgColor,
-					Program.Config.MainWindow.EntryListAlternatingBgColors);
 
 				m_mruList.MaxItemCount = Program.Config.Application.MostRecentlyUsed.MaxItemCount;
 				SetListFont(Program.Config.UI.StandardFont);
@@ -1308,12 +1271,12 @@ namespace KeePass.Forms
 
 				GlobalWindowManager.CustomizeFormHandleCreated(this, null, true);
 
-				AppConfigSerializer.Save(Program.Config);
+				AppConfigSerializer.Save();
 				UpdateTrayIcon(true);
 			}
 			UIUtil.DestroyForm(ofDlg);
 
-			UpdateUI(false, null, true, null, true, null, false); // Fonts changed
+			UpdateUI(false, null, true, null, true, null, false); // Styles changed
 		}
 
 		private void OnPwListItemDrag(object sender, ItemDragEventArgs e)
@@ -1354,7 +1317,7 @@ namespace KeePass.Forms
 			m_pgActiveAtDragStart = GetSelectedGroup();
 
 			m_bDraggingEntries = true;
-			this.DoDragDrop(strToTransfer, DragDropEffects.Copy | DragDropEffects.Move);
+			DoDragDrop(strToTransfer, DragDropEffects.Copy | DragDropEffects.Move);
 			m_bDraggingEntries = false;
 
 			pe.Touch(false);
@@ -1363,7 +1326,7 @@ namespace KeePass.Forms
 
 		private void OnGroupsItemDrag(object sender, ItemDragEventArgs e)
 		{
-			TreeNode tn = (e.Item as TreeNode);
+			TreeNode tn = ((e != null) ? (e.Item as TreeNode) : null);
 			if(tn == null) { Debug.Assert(false); return; }
 
 			PwGroup pg = (tn.Tag as PwGroup);
@@ -1372,10 +1335,13 @@ namespace KeePass.Forms
 			if(pg == m_docMgr.ActiveDatabase.RootGroup) return;
 			if(pg.ParentGroup == null) return;
 
-			m_pgActiveAtDragStart = pg;
+			TreeNode tnPrev = m_tvGroups.SelectedNode; // May differ from tn
+			PwGroup pgPrev = ((tnPrev != null) ? (tnPrev.Tag as PwGroup) : null);
+			Debug.Assert(pgPrev != null);
+			m_pgActiveAtDragStart = (pgPrev ?? pg);
 
 			m_bDraggingGroup = true;
-			this.DoDragDrop(pg, DragDropEffects.Copy | DragDropEffects.Move);
+			DoDragDrop(pg, DragDropEffects.Copy | DragDropEffects.Move);
 			m_bDraggingGroup = false;
 
 			pg.Touch(false);
@@ -1383,11 +1349,11 @@ namespace KeePass.Forms
 
 		private void OnGroupsDragDrop(object sender, DragEventArgs e)
 		{
-			TreeViewHitTestInfo tvhi = m_tvGroups.HitTest(m_tvGroups.PointToClient(
+			TreeViewHitTestInfo hti = m_tvGroups.HitTest(m_tvGroups.PointToClient(
 				new Point(e.X, e.Y)));
-			if(tvhi.Node == null) return;
+			if((hti == null) || (hti.Node == null)) return;
 
-			PwGroup pgSelected = (tvhi.Node.Tag as PwGroup);
+			PwGroup pgSelected = (hti.Node.Tag as PwGroup);
 			if(pgSelected == null) { Debug.Assert(false); return; }
 
 			if(m_bDraggingEntries)
@@ -1446,7 +1412,7 @@ namespace KeePass.Forms
 					if((e.KeyState & 8) != 0) e.Effect = DragDropEffects.Copy;
 					else e.Effect = DragDropEffects.Move;
 
-					m_tvGroups.SelectedNode = tn;
+					SelectGroup(tn, false);
 				}
 			}
 			else // No known format
@@ -1455,16 +1421,15 @@ namespace KeePass.Forms
 
 		private void OnGroupsDragLeave(object sender, EventArgs e)
 		{
-			SetSelectedGroup(m_pgActiveAtDragStart, true);
+			SelectGroup(m_pgActiveAtDragStart, false);
 		}
 
 		private void OnGroupAdd(object sender, EventArgs e)
 		{
-			TreeNode tn = m_tvGroups.SelectedNode;
 			PwDatabase pd = m_docMgr.ActiveDatabase;
-			PwGroup pgParent;
-			if(tn != null) pgParent = (tn.Tag as PwGroup);
-			else pgParent = pd.RootGroup;
+			if((pd == null) || !pd.IsOpen) { Debug.Assert(false); return; }
+
+			PwGroup pgParent = (GetSelectedGroup() ?? pd.RootGroup);
 			if(pgParent == null) { Debug.Assert(false); return; }
 
 			PwGroup pgNew = new PwGroup(true, true, KPRes.NewGroup, PwIcon.Folder);
@@ -1510,9 +1475,14 @@ namespace KeePass.Forms
 
 		private void OnFileSynchronize(object sender, EventArgs e)
 		{
-			bool? b = ImportUtil.Synchronize(m_docMgr.ActiveDatabase, this, false, this);
-			UpdateUI(false, null, true, null, true, null, false);
-			if(b.HasValue) SetStatusEx(b.Value ? KPRes.SyncSuccess : KPRes.SyncFailed);
+			bool? ob = ImportUtil.Synchronize(m_docMgr.ActiveDatabase, this, false, this);
+			UpdateUISyncPost(ob);
+		}
+
+		private void OnFileSynchronizeUrl(object sender, EventArgs e)
+		{
+			bool? ob = ImportUtil.Synchronize(m_docMgr.ActiveDatabase, this, true, this);
+			UpdateUISyncPost(ob);
 		}
 
 		private void OnViewAlwaysOnTop(object sender, EventArgs e)
@@ -1625,9 +1595,7 @@ namespace KeePass.Forms
 
 			if((this.WindowState == FormWindowState.Minimized) && !IsTrayed())
 			{
-				if(Program.Config.MainWindow.Maximized)
-					UIUtil.SetWindowState(this, FormWindowState.Maximized);
-				else UIUtil.SetWindowState(this, FormWindowState.Normal);
+				RestoreWindowEx();
 				return;
 			}
 
@@ -1792,69 +1760,12 @@ namespace KeePass.Forms
 
 		private void OnPwListKeyDown(object sender, KeyEventArgs e)
 		{
-			if(HandleMoveKeyMessage(e, true, true)) return;
-
-			bool bHandled = true;
-
-			if(e.Control)
-			{
-				switch(e.KeyCode)
-				{
-					case Keys.A: OnEntrySelectAll(sender, e); break;
-					case Keys.C:
-					case Keys.Insert:
-						if(e.Shift) OnEntryClipCopy(sender, e);
-						else OnEntryCopyPassword(sender, e);
-						break;
-					case Keys.V:
-						if(e.Shift) OnEntryClipPaste(sender, e);
-						else OnEntryPerformAutoType(sender, e);
-						break;
-					default: bHandled = false; break;
-				}
-			}
-			else if(e.Alt) bHandled = false;
-			else if(e.KeyCode == Keys.Delete)
-				OnEntryDelete(sender, e);
-			else if(e.KeyCode == Keys.Return) // Return == Enter
-				OnEntryEdit(sender, e);
-			else if(e.KeyCode == Keys.Insert)
-			{
-				if(e.Shift) OnEntryClipPaste(sender, e);
-				else OnEntryAdd(sender, e);
-			}
-			else if(e.KeyCode == Keys.F2)
-				OnEntryEdit(sender, e);
-			else bHandled = false;
-
-			if(bHandled) UIUtil.SetHandled(e, true);
+			HandleEntryKeyEvent(e, true);
 		}
 
 		private void OnPwListKeyUp(object sender, KeyEventArgs e)
 		{
-			if(HandleMoveKeyMessage(e, false, true)) return;
-
-			bool bHandled = true;
-
-			if(e.Control)
-			{
-				switch(e.KeyCode)
-				{
-					case Keys.A: break;
-					case Keys.C: break;
-					case Keys.Insert: break;
-					case Keys.V: break;
-					default: bHandled = false; break;
-				}
-			}
-			else if(e.Alt) bHandled = false;
-			else if(e.KeyCode == Keys.Delete) { }
-			else if(e.KeyCode == Keys.Return) { } // Return == Enter
-			else if(e.KeyCode == Keys.Insert) { }
-			else if(e.KeyCode == Keys.F2) { }
-			else bHandled = false;
-
-			if(bHandled) UIUtil.SetHandled(e, true);
+			HandleEntryKeyEvent(e, false);
 		}
 
 		private void OnFindInGroup(object sender, EventArgs e)
@@ -2055,8 +1966,8 @@ namespace KeePass.Forms
 			PwEntry pe = GetSelectedEntry(false);
 			Color clrCur = ((pe != null) ? pe.BackgroundColor : Color.Empty);
 
-			Color? clr = UIUtil.ShowColorDialog(clrCur);
-			if(clr.HasValue) SetSelectedEntryColor(clr.Value);
+			Color? oclr = UIUtil.ShowColorDialog(clrCur);
+			if(oclr.HasValue) SetSelectedEntryColor(oclr.Value);
 		}
 
 		private void OnPwListMouseDown(object sender, MouseEventArgs e)
@@ -2163,20 +2074,20 @@ namespace KeePass.Forms
 
 		private void OnFileImport(object sender, EventArgs e)
 		{
-			PwDatabase pwDb = m_docMgr.ActiveDatabase;
+			PwDatabase pd = m_docMgr.ActiveDatabase;
 
 			bool bAppendedToRootOnly;
-			bool? ob = ImportUtil.Import(pwDb, out bAppendedToRootOnly, this);
-			bool bModified = ob.GetValueOrDefault(false);
+			bool? ob = ImportUtil.Import(pd, out bAppendedToRootOnly, this);
+			if(!ob.HasValue) return;
 
-			if(bAppendedToRootOnly && pwDb.IsOpen)
+			if(bAppendedToRootOnly)
 			{
-				UpdateUI(false, null, true, pwDb.RootGroup, true, null, bModified);
+				UpdateUI(false, null, true, pd.RootGroup, true, null, false);
 
 				if(m_lvEntries.Items.Count > 0)
 					m_lvEntries.EnsureVisible(m_lvEntries.Items.Count - 1);
 			}
-			else UpdateUI(false, null, true, null, true, null, bModified);
+			else UpdateUI(false, null, true, null, true, null, false);
 		}
 
 		private void OnGroupMoveToTop(object sender, EventArgs e)
@@ -2201,52 +2112,12 @@ namespace KeePass.Forms
 
 		private void OnGroupsKeyDown(object sender, KeyEventArgs e)
 		{
-			if(HandleMoveKeyMessage(e, true, false)) return;
-
-			bool bHandled = true;
-
-			if(e.Alt) bHandled = false;
-			else if(e.KeyCode == Keys.Delete)
-				OnGroupDelete(sender, e);
-			else if(e.KeyCode == Keys.F2)
-				OnGroupEdit(sender, e);
-			else bHandled = false;
-
-			if(bHandled) UIUtil.SetHandled(e, true);
-			else m_kLastUnhandledGroupsKey = e.KeyCode;
+			HandleGroupKeyEvent(e, true);
 		}
 
 		private void OnGroupsKeyUp(object sender, KeyEventArgs e)
 		{
-			OnGroupsKeyUpPriv(sender, e);
-			m_kLastUnhandledGroupsKey = Keys.None; // Always reset
-		}
-
-		private void OnGroupsKeyUpPriv(object sender, KeyEventArgs e)
-		{
-			if(HandleMoveKeyMessage(e, false, false)) return;
-
-			bool bHandled = true;
-
-			if(e.Alt) bHandled = false;
-			else if(e.KeyCode == Keys.Delete) { }
-			else if(e.KeyCode == Keys.F2) { }
-			else if((e.KeyCode == Keys.Up) || (e.KeyCode == Keys.Down) ||
-				(e.KeyCode == Keys.Left) || (e.KeyCode == Keys.Right) ||
-				(e.KeyCode == Keys.Home) || (e.KeyCode == Keys.End) ||
-				((e.KeyCode >= Keys.A) && (e.KeyCode <= Keys.Z)) ||
-				((e.KeyCode >= Keys.D0) && (e.KeyCode <= Keys.D9)) ||
-				((e.KeyCode >= Keys.NumPad0) && (e.KeyCode <= Keys.NumPad9)))
-			{
-				// It is possible to receive a key up event even though the
-				// key down event went to a different control (e.g. a menu
-				// item); do not do anything in this case
-				if(e.KeyCode == m_kLastUnhandledGroupsKey)
-					UpdateUI(false, null, false, null, true, null, false);
-			}
-			else bHandled = false;
-
-			if(bHandled) UIUtil.SetHandled(e, true);
+			HandleGroupKeyEvent(e, false);
 		}
 
 		private void OnTabMainSelectedIndexChanged(object sender, EventArgs e)
@@ -2289,13 +2160,6 @@ namespace KeePass.Forms
 			UpdateUI(false, null, false, null, true, null, false);
 		}
 
-		private void OnFileSynchronizeUrl(object sender, EventArgs e)
-		{
-			bool? b = ImportUtil.Synchronize(m_docMgr.ActiveDatabase, this, true, this);
-			UpdateUI(false, null, true, null, true, null, false);
-			if(b.HasValue) SetStatusEx(b.Value ? KPRes.SyncSuccess : KPRes.SyncFailed);
-		}
-
 		private void OnCtxTrayOpening(object sender, CancelEventArgs e)
 		{
 			UpdateTrayState();
@@ -2323,12 +2187,12 @@ namespace KeePass.Forms
 
 		private void OnEntryViewKeyDown(object sender, KeyEventArgs e)
 		{
-			HandleMainWindowKeyMessage(e, true);
+			HandleMainWindowKeyEvent(e, true);
 		}
 
 		private void OnEntryViewKeyUp(object sender, KeyEventArgs e)
 		{
-			HandleMainWindowKeyMessage(e, false);
+			HandleMainWindowKeyEvent(e, false);
 		}
 
 		private void OnSystemTrayMouseDown(object sender, MouseEventArgs e)
@@ -2650,12 +2514,36 @@ namespace KeePass.Forms
 			ShowSelectedEntryParentGroup();
 		}
 
+		private void OnFindLastMod(object sender, EventArgs e)
+		{
+			CreateAndShowEntryList(EntryUtil.FindLastModEntries,
+				KPRes.SearchingOp + "...", Properties.Resources.B48x48_KGPG_Sign,
+				KPRes.LastModified, KPRes.LastModifiedEntriesList, null,
+				LvfFlags.None, LvfFlags.None, true, false);
+		}
+
+		private void OnFindHistory(object sender, EventArgs e)
+		{
+			CreateAndShowEntryList(EntryUtil.FindHistoryEvents,
+				KPRes.SearchingOp + "...", Properties.Resources.B48x48_KGPG_Sign,
+				KPRes.History, KPRes.LastModifiedEntriesList, null,
+				LvfFlags.None, LvfFlags.None, true, false);
+		}
+
+		private void OnFindLarge(object sender, EventArgs e)
+		{
+			CreateAndShowEntryList(EntryUtil.FindLargeEntries,
+				KPRes.SearchingOp + "...", Properties.Resources.B48x48_Ark,
+				KPRes.LargeEntries, KPRes.LargeEntriesList, null,
+				LvfFlags.None, LvfFlags.None, true, false);
+		}
+
 		private void OnFindDupPasswords(object sender, EventArgs e)
 		{
 			if(CreateAndShowEntryList(EntryUtil.FindDuplicatePasswords,
 				KPRes.SearchingOp + "...", Properties.Resources.B48x48_KGPG_Key2,
 				KPRes.DuplicatePasswords, KPRes.DuplicatePasswordsList, null,
-				false, false) == 0)
+				LvfFlags.None, LvfFlags.Filter, false, false) == 0)
 				MessageService.ShowInfo(KPRes.DuplicatePasswordsNone);
 		}
 
@@ -2664,7 +2552,7 @@ namespace KeePass.Forms
 			CreateAndShowEntryList(EntryUtil.FindSimilarPasswordsP,
 				KPRes.SearchingOp + "...", Properties.Resources.B48x48_KGPG_Key2,
 				KPRes.SimilarPasswords, KPRes.SimilarPasswordsList2,
-				KPRes.SimilarPasswordsNoDup, true, false);
+				KPRes.SimilarPasswordsNoDup, LvfFlags.None, LvfFlags.Filter, true, false);
 		}
 
 		private void OnFindSimPasswordsC(object sender, EventArgs e)
@@ -2672,28 +2560,15 @@ namespace KeePass.Forms
 			CreateAndShowEntryList(EntryUtil.FindSimilarPasswordsC,
 				KPRes.SearchingOp + "...", Properties.Resources.B48x48_KGPG_Key2,
 				KPRes.SimilarPasswords, KPRes.ClusterCenters2,
-				KPRes.ClusterCentersDesc, true, true);
+				KPRes.ClusterCentersDesc, LvfFlags.None, LvfFlags.None, true, true);
 		}
 
 		private void OnFindPwQualityReport(object sender, EventArgs e)
 		{
 			CreateAndShowEntryList(EntryUtil.CreatePwQualityList,
 				KPRes.SearchingOp + "...", Properties.Resources.B48x48_KOrganizer,
-				KPRes.PasswordQuality, KPRes.PasswordQualityReport2, null, true, false);
-		}
-
-		private void OnFindLarge(object sender, EventArgs e)
-		{
-			CreateAndShowEntryList(EntryUtil.FindLargeEntries,
-				KPRes.SearchingOp + "...", Properties.Resources.B48x48_Ark,
-				KPRes.LargeEntries, KPRes.LargeEntriesList, null, true, false);
-		}
-
-		private void OnFindLastMod(object sender, EventArgs e)
-		{
-			CreateAndShowEntryList(EntryUtil.FindLastModEntries,
-				KPRes.SearchingOp + "...", Properties.Resources.B48x48_KGPG_Sign,
-				KPRes.LastModified, KPRes.LastModifiedEntriesList, null, true, false);
+				KPRes.PasswordQuality, KPRes.PasswordQualityReport2, null,
+				LvfFlags.None, LvfFlags.None, true, false);
 		}
 
 		private void OnTrayCancel(object sender, EventArgs e)
@@ -2755,26 +2630,23 @@ namespace KeePass.Forms
 		{
 			Debug.Assert(sender == m_menuGroupDX);
 
-			bool bPaste = m_docMgr.ActiveDatabase.IsOpen;
-			try // Might fail/throw due to clipboard access timeout
-			{
-				bPaste &= ClipboardUtil.ContainsData(EntryUtil.ClipFormatGroup);
-			}
-			catch(Exception) { bPaste = false; }
-			UIUtil.SetEnabledFast(bPaste, m_menuGroupClipPaste);
+			UIUtil.SetEnabledFast(EntryUtil.CanPasteGroup(GetSelectedGroup()),
+				m_menuGroupClipPaste);
 		}
 
 		private void OnEntryDXOpening(object sender, EventArgs e)
 		{
 			Debug.Assert(sender == m_menuEntryDX);
 
-			bool bPaste = m_docMgr.ActiveDatabase.IsOpen;
-			try // Might fail/throw due to clipboard access timeout
-			{
-				bPaste &= ClipboardUtil.ContainsData(EntryUtil.ClipFormatEntries);
-			}
-			catch(Exception) { bPaste = false; }
-			UIUtil.SetEnabledFast(bPaste, m_menuEntryClipPaste);
+			bool b1;
+			bool b = EntryUtil.CanPasteEntries(GetSelectedGroup(), out b1);
+
+			UIUtil.SetEnabledFast(b, m_menuEntryClipPaste);
+
+			// Text consistency
+			bool bMulti = (b ? !b1 : (m_lvEntries.SelectedIndices.Count >= 2));
+			m_menuEntryClipPaste.Text = (bMulti ? KPRes.PasteEntriesCmd :
+				KPRes.PasteEntryCmd);
 		}
 
 		private void OnFilePrintEmSheet(object sender, EventArgs e)
@@ -2872,6 +2744,97 @@ namespace KeePass.Forms
 		private void OnEntryMoveToPreviousParent(object sender, EventArgs e)
 		{
 			MoveToPreviousParentGroup(true);
+		}
+
+		private void OnEntryOtpGenSettings(object sender, EventArgs e)
+		{
+			PwDatabase pd = m_docMgr.ActiveDatabase;
+			if((pd == null) || !pd.IsOpen) { Debug.Assert(false); return; }
+
+			PwEntry pe = GetSelectedEntry(true);
+			if(pe == null) { Debug.Assert(false); return; }
+
+			ProtectedStringDictionary d = pe.Strings.CloneDeep();
+
+			OtpGeneratorForm dlg = new OtpGeneratorForm();
+			dlg.InitEx(d, pd);
+
+			if((UIUtil.ShowDialogAndDestroy(dlg) == DialogResult.OK) &&
+				!d.EqualsDictionary(pe.Strings, PwCompareOptions.NullEmptyEquivStd,
+				MemProtCmpMode.CustomOnly))
+			{
+				pe.CreateBackup(pd);
+				pe.Strings = d;
+				pe.Touch(true, false);
+
+				RefreshEntriesList();
+				UpdateUIState(true);
+			}
+		}
+
+		private void OnToolsOptionsEnf(object sender, EventArgs e)
+		{
+			UIUtil.ShowDialogAndDestroy(new OptionsEnfForm());
+		}
+
+		private void OnEntryCompare2(object sender, EventArgs e)
+		{
+			PwDatabase pd = m_docMgr.ActiveDatabase;
+			if((pd == null) || !pd.IsOpen) return;
+
+			PwEntry[] v = GetSelectedEntries();
+			if((v == null) || (v.Length != 2)) return;
+
+			DiffUtil.ShowDiff(v[0], v[0].ParentGroup, pd, v[1], v[1].ParentGroup, pd);
+		}
+
+		private void OnEntryCompareMark(object sender, EventArgs e)
+		{
+			if(GetSelectedEntriesCount() != 1) return;
+
+			m_peMarkedForComparison = GetSelectedEntry(false);
+		}
+
+		private void OnEntryCompare1(object sender, EventArgs e)
+		{
+			if(GetSelectedEntriesCount() != 1) return;
+
+			PwGroup pgA;
+			PwDatabase pdA;
+			PwEntry peA = GetEntryMarkedForComparison(out pgA, out pdA);
+			PwEntry peB = GetSelectedEntry(false);
+			if((peA == null) || (peB == null)) return;
+
+			DiffUtil.ShowDiff(peA, pgA, pdA, peB, peB.ParentGroup, m_docMgr.ActiveDatabase);
+		}
+
+		private void OnEntryCompareOpening(object sender, EventArgs e)
+		{
+			uint c = GetSelectedEntriesCount();
+
+			PwGroup pgM;
+			PwDatabase pdM;
+			PwEntry peM = GetEntryMarkedForComparison(out pgM, out pdM);
+
+			m_menuEntryCompare2.Enabled = (c == 2);
+			m_menuEntryCompareMark.Enabled = (c == 1);
+			m_menuEntryCompare1.Enabled = ((c == 1) && (peM != null));
+
+			string strNL = MessageService.NewLine;
+			string strSep = strNL + "\u2192 ";
+
+			m_menuEntryCompare2.ToolTipText =
+				KPRes.Entry + " 1: " + KPRes.SelectedLower + "." + strNL +
+				KPRes.Entry + " 2: " + KPRes.SelectedLower + ".";
+
+			string str = string.Empty;
+			if(peM != null)
+				str = KPRes.Entry + " 1:" + strNL +
+					pdM.IOConnectionInfo.GetDisplayName() + strSep +
+					pgM.GetFullPath(strSep, true) + strSep +
+					peM.Strings.ReadSafe(PwDefs.TitleField) + "." + strNL + strNL +
+					KPRes.Entry + " 2:" + strNL + KPRes.SelectedLower + ".";
+			m_menuEntryCompare1.ToolTipText = str;
 		}
 	}
 }

@@ -1,6 +1,6 @@
 /*
   KeePass Password Safe - The Open-Source Password Manager
-  Copyright (C) 2003-2022 Dominik Reichl <dominik.reichl@t-online.de>
+  Copyright (C) 2003-2024 Dominik Reichl <dominik.reichl@t-online.de>
 
   This program is free software; you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -53,8 +53,8 @@ namespace KeePass.Forms
 		private uint m_uUIAutoBlocked = 0;
 		private bool m_bDisposed = false;
 
-		private List<string> m_lKeyFileNames = new List<string>();
-		// private List<Image> m_lKeyFileImages = new List<Image>();
+		private readonly List<string> m_lKeyFileNames = new List<string>();
+		// private readonly List<Image> m_lKeyFileImages = new List<Image>();
 
 		private bool m_bSecureDesktop = false;
 		[Browsable(false)]
@@ -149,6 +149,21 @@ namespace KeePass.Forms
 			// https://sourceforge.net/p/keepass/bugs/1807/
 			Debug.Assert((m_tbPassword.TabIndex >= 2) && !m_tbPassword.Focused);
 
+			Debug.Assert(m_btnOK.Image == null);
+			if(m_strCustomTitle == KeyUtil.GetReAskKeyTitle(KPRes.Export))
+			{
+				string str = KPRes.ConfirmExport;
+				Rectangle r = m_btnOK.Bounds;
+				int wReq = TextRenderer.MeasureText(str, m_btnOK.Font).Width +
+					UIUtil.GetSmallIconSize().Width;
+
+				if(wReq > r.Width)
+					m_btnOK.SetBounds(r.X - (wReq - r.Width), r.Y, wReq, r.Height,
+						BoundsSpecified.X | BoundsSpecified.Width);
+
+				m_btnOK.Text = str;
+			}
+
 			GlobalWindowManager.AddWindow(this);
 			// if(m_bRedirectActivation) Program.MainForm.RedirectActivationPush(this);
 
@@ -174,8 +189,8 @@ namespace KeePass.Forms
 			UIUtil.ConfigureToolTip(m_ttRect);
 			UIUtil.SetToolTip(m_ttRect, m_btnOpenKeyFile, KPRes.KeyFileSelect, true);
 
-			UIUtil.AccSetName(m_tbPassword, m_cbPassword);
-			UIUtil.AccSetName(m_cmbKeyFile, m_cbKeyFile);
+			AccessibilityEx.SetContext(m_tbPassword, m_cbPassword);
+			AccessibilityEx.SetContext(m_cmbKeyFile, m_cbKeyFile);
 
 			PwInputControlGroup.ConfigureHideButton(m_cbHidePassword, m_ttRect);
 
@@ -193,7 +208,8 @@ namespace KeePass.Forms
 
 			// Do not directly compare with Program.CommandLineArgs.FileName,
 			// because this may be a relative path instead of an absolute one
-			string strCmdLineFile = Program.CommandLineArgs.FileName;
+			CommandLineArgs args = Program.CommandLineArgs;
+			string strCmdLineFile = args.FileName;
 			if(!string.IsNullOrEmpty(strCmdLineFile) && (Program.MainForm != null))
 				strCmdLineFile = Program.MainForm.IocFromCommandLine().Path;
 			if(!string.IsNullOrEmpty(strCmdLineFile) && strCmdLineFile.Equals(
@@ -201,21 +217,21 @@ namespace KeePass.Forms
 			{
 				string str;
 
-				str = Program.CommandLineArgs[AppDefs.CommandLineOptions.Password];
+				str = args[AppDefs.CommandLineOptions.Password];
 				if(str != null)
 				{
 					m_cbPassword.Checked = true;
 					m_tbPassword.Text = str;
 				}
 
-				str = Program.CommandLineArgs[AppDefs.CommandLineOptions.PasswordEncrypted];
+				str = args[AppDefs.CommandLineOptions.PasswordEncrypted];
 				if(str != null)
 				{
 					m_cbPassword.Checked = true;
 					m_tbPassword.Text = StrUtil.DecryptString(str);
 				}
 
-				str = Program.CommandLineArgs[AppDefs.CommandLineOptions.PasswordStdIn];
+				str = args[AppDefs.CommandLineOptions.PasswordStdIn];
 				if(str != null)
 				{
 					ProtectedString ps = KeyUtil.ReadPasswordStdIn(true);
@@ -226,14 +242,16 @@ namespace KeePass.Forms
 					}
 				}
 
-				str = Program.CommandLineArgs[AppDefs.CommandLineOptions.KeyFile];
+				str = args[AppDefs.CommandLineOptions.KeyFile];
 				if(!string.IsNullOrEmpty(str)) AddKeyFileItem(str, true);
 
-				str = Program.CommandLineArgs[AppDefs.CommandLineOptions.PreSelect];
+				str = args[AppDefs.CommandLineOptions.PreSelect];
 				if(!string.IsNullOrEmpty(str)) AddKeyFileItem(str, true);
 
-				str = Program.CommandLineArgs[AppDefs.CommandLineOptions.UserAccount];
+				str = args[AppDefs.CommandLineOptions.UserAccount];
 				if(str != null) m_cbUserAccount.Checked = true;
+
+				KeyUtil.ClearKeyOptions(args, false, true);
 			}
 
 			AceKeyAssoc a = Program.Config.Defaults.GetKeySources(m_ioInfo);
@@ -313,13 +331,19 @@ namespace KeePass.Forms
 			GlobalWindowManager.RemoveWindow(this);
 		}
 
+		private bool HasKeyFile()
+		{
+			if(!m_cbKeyFile.Checked) return false;
+
+			string str = m_cmbKeyFile.Text;
+			if(string.IsNullOrEmpty(str) || (str == KPRes.NoKeyFileSpecifiedMeta))
+				return false;
+			return true;
+		}
+
 		private bool AnyComponentOn()
 		{
-			string strKeyFile = m_cmbKeyFile.Text;
-			bool bKeyFile = (m_cbKeyFile.Checked && !string.IsNullOrEmpty(strKeyFile) &&
-				(strKeyFile != KPRes.NoKeyFileSpecifiedMeta));
-
-			return (m_cbPassword.Checked || bKeyFile || m_cbUserAccount.Checked);
+			return (m_cbPassword.Checked || HasKeyFile() || m_cbUserAccount.Checked);
 		}
 
 		private void UpdateUIState()
@@ -327,9 +351,14 @@ namespace KeePass.Forms
 			if(m_uUIAutoBlocked != 0) return;
 			++m_uUIAutoBlocked;
 
+			bool bKeyFile = m_cbKeyFile.Checked;
+			bool bKeyFileOK = HasKeyFile();
+
 			UIUtil.SetToolTipByText(m_ttRect, m_cmbKeyFile);
 
-			UIUtil.SetEnabled(m_btnOK, AnyComponentOn());
+			bool bOK = AnyComponentOn();
+			bOK &= (!bKeyFile || bKeyFileOK); // Disallow checked without selection
+			UIUtil.SetEnabled(m_btnOK, bOK);
 
 			--m_uUIAutoBlocked;
 		}

@@ -1,6 +1,6 @@
 /*
   KeePass Password Safe - The Open-Source Password Manager
-  Copyright (C) 2003-2022 Dominik Reichl <dominik.reichl@t-online.de>
+  Copyright (C) 2003-2024 Dominik Reichl <dominik.reichl@t-online.de>
 
   This program is free software; you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -18,12 +18,9 @@
 */
 
 using System;
-using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.InteropServices;
-using System.Security;
 using System.Text;
-using System.Windows.Forms;
 
 namespace KeePass.Native
 {
@@ -109,6 +106,25 @@ namespace KeePass.Native
 			public Byte bAnimation;
 			public Byte bRevAuthor;
 			public Byte bReserved1;
+		}
+
+		[StructLayout(LayoutKind.Sequential)]
+		internal struct WINDOWPOS
+		{
+			public IntPtr hwnd;
+			public IntPtr hwndInsertAfter;
+			public Int32 x;
+			public Int32 y;
+			public Int32 cx;
+			public Int32 cy;
+			public UInt32 flags;
+		}
+
+		[StructLayout(LayoutKind.Sequential)]
+		internal struct POINT
+		{
+			public Int32 x;
+			public Int32 y;
 		}
 
 		[StructLayout(LayoutKind.Sequential)]

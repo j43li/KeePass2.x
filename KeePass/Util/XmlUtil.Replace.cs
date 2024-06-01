@@ -1,6 +1,6 @@
 ﻿/*
   KeePass Password Safe - The Open-Source Password Manager
-  Copyright (C) 2003-2022 Dominik Reichl <dominik.reichl@t-online.de>
+  Copyright (C) 2003-2024 Dominik Reichl <dominik.reichl@t-online.de>
 
   This program is free software; you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -29,10 +29,8 @@ using System.Xml.XPath;
 
 using KeePass.Forms;
 using KeePass.Resources;
-using KeePass.UI;
 
 using KeePassLib;
-using KeePassLib.Collections;
 using KeePassLib.Delegates;
 using KeePassLib.Interfaces;
 using KeePassLib.Security;
@@ -233,7 +231,7 @@ namespace KeePass.Util
 			else return;
 			if(strData == null) { Debug.Assert(false); strData = string.Empty; }
 
-			string str = null;
+			string str;
 			if(rxFind != null) str = rxFind.Replace(strData, opt.ReplaceText);
 			else
 			{

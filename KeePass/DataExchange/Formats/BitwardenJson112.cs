@@ -1,6 +1,6 @@
 ﻿/*
   KeePass Password Safe - The Open-Source Password Manager
-  Copyright (C) 2003-2022 Dominik Reichl <dominik.reichl@t-online.de>
+  Copyright (C) 2003-2024 Dominik Reichl <dominik.reichl@t-online.de>
 
   This program is free software; you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -20,19 +20,20 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Text;
 
 using KeePass.Resources;
+using KeePass.Util;
 
 using KeePassLib;
 using KeePassLib.Interfaces;
-using KeePassLib.Security;
 using KeePassLib.Utility;
 
 namespace KeePass.DataExchange.Formats
 {
-	// 1.12-1.49.1+
+	// 1.12-2024.4.3+
 	internal sealed class BitwardenJson112 : FileFormatProvider
 	{
 		public override bool SupportsImport { get { return true; } }
@@ -48,11 +49,10 @@ namespace KeePass.DataExchange.Formats
 			using(StreamReader sr = new StreamReader(sInput, StrUtil.Utf8, true))
 			{
 				string str = sr.ReadToEnd();
-				if(!string.IsNullOrEmpty(str))
-				{
-					CharStream cs = new CharStream(str);
-					ImportRoot(new JsonObject(cs), pwStorage);
-				}
+				if(string.IsNullOrEmpty(str)) return;
+
+				CharStream cs = new CharStream(str);
+				ImportRoot(new JsonObject(cs), pwStorage);
 			}
 		}
 
@@ -129,18 +129,14 @@ namespace KeePass.DataExchange.Formats
 			if(pg == null) { Debug.Assert(false); pg = dGroups[string.Empty]; }
 			pg.AddEntry(pe, true);
 
-			string[] vCollections = jo.GetValueArray<string>("collectionIds");
-			if(vCollections != null)
+			foreach(string strID in jo.GetValueArray<string>("collectionIds", true))
 			{
-				foreach(string strID in vCollections)
-				{
-					if(string.IsNullOrEmpty(strID)) { Debug.Assert(false); continue; }
+				if(string.IsNullOrEmpty(strID)) { Debug.Assert(false); continue; }
 
-					string strName;
-					if(dCollections.TryGetValue(strID, out strName))
-						pe.AddTag(strName);
-					else { Debug.Assert(false); }
-				}
+				string strName;
+				if(dCollections.TryGetValue(strID, out strName))
+					pe.AddTag(strName);
+				else { Debug.Assert(false); }
 			}
 
 			ImportString(jo, "name", pe, PwDefs.TitleField, pd);
@@ -167,27 +163,27 @@ namespace KeePass.DataExchange.Formats
 			ImportString(jo, "username", pe, PwDefs.UserNameField, pd);
 			ImportString(jo, "password", pe, PwDefs.PasswordField, pd);
 
-			ImportString(jo, "totp", pe, "TOTP", pd);
-			ProtectedString ps = pe.Strings.Get("TOTP");
-			if(ps != null) pe.Strings.Set("TOTP", ps.WithProtection(true));
-
-			JsonObject[] vUris = jo.GetValueArray<JsonObject>("uris");
-			if(vUris != null)
+			// https://bitwarden.com/help/authenticator-keys/
+			string strOtp = jo.GetValue<string>("totp");
+			if((strOtp != null) && strOtp.StartsWith(EntryUtil.OtpAuthScheme + ":",
+				StrUtil.CaseIgnoreCmp))
 			{
-				int iUri = 1;
-				foreach(JsonObject joUri in vUris)
-				{
-					if(joUri == null) { Debug.Assert(false); continue; }
+				try { EntryUtil.ImportOtpAuth(pe, strOtp, pd); }
+				catch(Exception) { Debug.Assert(false); }
+			}
+			else // Null, Steam URI, ...
+			{
+				ImportString(jo, "totp", pe, "TOTP", pd);
+				pe.Strings.EnableProtection("TOTP", true);
+			}
 
-					string str = joUri.GetValue<string>("uri");
-					if(!string.IsNullOrEmpty(str))
-					{
-						ImportUtil.AppendToField(pe, ((iUri == 1) ?
-							PwDefs.UrlField : ("URL " + iUri.ToString())),
-							str, pd);
-						++iUri;
-					}
-				}
+			foreach(JsonObject joUri in jo.GetValueArray<JsonObject>("uris", true))
+			{
+				if(joUri == null) { Debug.Assert(false); continue; }
+
+				string str = joUri.GetValue<string>("uri");
+				ImportUtil.CreateFieldWithIndex(pe.Strings, PwDefs.UrlField,
+					str, pd, false);
 			}
 		}
 
@@ -200,7 +196,9 @@ namespace KeePass.DataExchange.Formats
 
 			int iYear, iMonth;
 			string strYear = (jo.GetValue<string>("expYear") ?? string.Empty);
-			int.TryParse(strYear, out iYear);
+			if(!int.TryParse(strYear, out iYear)) iYear = -1;
+			if((iYear >= 0) && (iYear <= 99))
+				iYear = CultureInfo.CurrentCulture.Calendar.ToFourDigitYear(iYear);
 			if((iYear >= 1) && (iYear <= 9999))
 			{
 				string strMonth = (jo.GetValue<string>("expMonth") ?? string.Empty);
@@ -220,7 +218,7 @@ namespace KeePass.DataExchange.Formats
 				if(jo == null) { Debug.Assert(false); continue; }
 
 				string strName = jo.GetValue<string>("name");
-				string strValue = jo.GetValue<string>("value");
+				string strValue = (jo.GetValue<string>("value") ?? string.Empty);
 				long lType = jo.GetValue<long>("type", 0);
 
 				if(!string.IsNullOrEmpty(strName))
@@ -228,11 +226,7 @@ namespace KeePass.DataExchange.Formats
 					ImportUtil.AppendToField(pe, strName, strValue, pd);
 
 					if((lType == 1) && !PwDefs.IsStandardField(strName))
-					{
-						ProtectedString ps = pe.Strings.Get(strName);
-						if(ps == null) { Debug.Assert(false); }
-						else pe.Strings.Set(strName, ps.WithProtection(true));
-					}
+						pe.Strings.EnableProtection(strName, true);
 				}
 				else { Debug.Assert(false); }
 			}

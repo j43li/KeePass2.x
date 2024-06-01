@@ -1,6 +1,6 @@
 ﻿/*
   KeePass Password Safe - The Open-Source Password Manager
-  Copyright (C) 2003-2022 Dominik Reichl <dominik.reichl@t-online.de>
+  Copyright (C) 2003-2024 Dominik Reichl <dominik.reichl@t-online.de>
 
   This program is free software; you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -48,18 +48,20 @@ namespace TrlUtil
 {
 	public partial class MainForm : Form
 	{
-		private KPTranslation m_trl = new KPTranslation();
+		private readonly KPTranslation m_trl = new KPTranslation();
 		private string m_strFile = string.Empty;
 
-		private ImageList m_ilStr = new ImageList();
+		private readonly ImageList m_ilStr = new ImageList();
 
 		private const string m_strFileFilter = "KeePass Translation (*.lngx)|*.lngx|All Files (*.*)|*.*";
 		private static readonly string[] m_vEmpty = new string[2] {
 			@"<DYN>", @"<>" };
 
 		private KPControlCustomization m_kpccLast = null;
-		private Dictionary<string, ListViewItem> m_dStrings = new Dictionary<string, ListViewItem>();
-		private Dictionary<string, TreeNode> m_dControls = new Dictionary<string, TreeNode>();
+		private readonly Dictionary<string, ListViewItem> m_dStrings =
+			new Dictionary<string, ListViewItem>();
+		private readonly Dictionary<string, TreeNode> m_dControls =
+			new Dictionary<string, TreeNode>();
 
 		private const int m_inxWindow = 6;
 		private const int m_inxMissing = 1;
@@ -71,6 +73,8 @@ namespace TrlUtil
 
 		private PreviewForm m_prev = new PreviewForm();
 
+		private static readonly char[] g_vNewLine = new char[] { '\r', '\n' };
+
 		private delegate void ImportFn(KPTranslation trlInto, IOConnectionInfo ioc);
 
 		public MainForm()
@@ -81,6 +85,17 @@ namespace TrlUtil
 		private void OnFormLoad(object sender, EventArgs e)
 		{
 			this.Icon = Properties.Resources.KeePass;
+
+			UIUtil.AssignShortcut(m_menuFileOpen, Keys.Control | Keys.O);
+			UIUtil.AssignShortcut(m_menuFileSave, Keys.Control | Keys.S);
+			UIUtil.AssignShortcut(m_menuEditNextUntrl, Keys.Control | Keys.U);
+			UIUtil.AssignShortcut(m_menuEditMoveUnusedToDialog, Keys.Control | Keys.M);
+
+			UIUtil.ConfigureTbButton(m_tbOpen, m_menuFileOpen.Text, null, m_menuFileOpen);
+			UIUtil.ConfigureTbButton(m_tbSave, m_menuFileSave.Text, null, m_menuFileSave);
+			UIUtil.ConfigureTbButton(m_tbNextUntrl, m_menuEditNextUntrl.Text, null, m_menuEditNextUntrl);
+			UIUtil.ConfigureTbButton(m_tbMoveUnusedToDialog, m_menuEditMoveUnusedToDialog.Text,
+				null, m_menuEditMoveUnusedToDialog);
 
 			m_trl.Forms = FormTrlMgr.CreateListOfCurrentVersion();
 			m_rtbUnusedText.SimpleTextOnly = true;
@@ -157,6 +172,7 @@ namespace TrlUtil
 			KPStringTable kpstES = fAddST("KeePass.Forms.PwEntryForm.m_ctxStr");
 			KPStringTable kpstEB = fAddST("KeePass.Forms.PwEntryForm.m_ctxBinAttach");
 			KPStringTable kpstEA = fAddST("KeePass.Forms.PwEntryForm.m_ctxAutoType");
+			KPStringTable kpstEH = fAddST("KeePass.Forms.PwEntryForm.m_ctxHst");
 			KPStringTable kpstDM = fAddST("KeePass.Forms.DataEditorForm.m_menuMain");
 			KPStringTable kpstTT = fAddST("KeePass.Forms.EcasTriggersForm.m_ctxTools");
 			KPStringTable kpstS = fAddST("KeePassLib.Resources.KSRes");
@@ -173,6 +189,7 @@ namespace TrlUtil
 			fAddMI(kpstES, ef.StringsContextMenu, "Strings Context Menu Commands");
 			fAddMI(kpstEB, ef.AttachmentsContextMenu, "Entry Attachments Context Menu Commands");
 			fAddMI(kpstEA, ef.AutoTypeContextMenu, "Auto-Type Context Menu Commands");
+			fAddMI(kpstEH, ef.HistoryContextMenu, "History Context Menu Commands");
 			fAddMI(kpstDM, df.MainMenuEx, "Data Editor Menu Commands");
 			fAddMI(kpstTT, tf.ToolsContextMenu, "Ecas Trigger Tools Context Menu Commands");
 
@@ -229,24 +246,25 @@ namespace TrlUtil
 		{
 			foreach(ToolStripItem tsi in tsic)
 			{
-				if(tsi.Text.Length == 0) continue;
-				if(tsi.Text.StartsWith("<") && tsi.Text.EndsWith(">")) continue;
+				if((tsi.Text.Length != 0) && (!tsi.Text.StartsWith("<") ||
+					!tsi.Text.EndsWith(">")))
+				{
+					KPStringTableItem kpstItem = new KPStringTableItem();
+					kpstItem.Name = tsi.Name;
+					kpstItem.ValueEnglish = tsi.Text;
+					kpst.Strings.Add(kpstItem);
 
-				KPStringTableItem kpstItem = new KPStringTableItem();
-				kpstItem.Name = tsi.Name;
-				kpstItem.ValueEnglish = tsi.Text;
-				kpst.Strings.Add(kpstItem);
+					ListViewItem lvi = new ListViewItem();
+					lvi.Group = grp;
+					lvi.Text = tsi.Name;
+					lvi.SubItems.Add(tsi.Text);
+					lvi.SubItems.Add(string.Empty);
+					lvi.Tag = kpstItem;
+					lvi.ImageIndex = 0;
 
-				ListViewItem lvi = new ListViewItem();
-				lvi.Group = grp;
-				lvi.Text = tsi.Name;
-				lvi.SubItems.Add(tsi.Text);
-				lvi.SubItems.Add(string.Empty);
-				lvi.Tag = kpstItem;
-				lvi.ImageIndex = 0;
-
-				m_lvStrings.Items.Add(lvi);
-				m_dStrings[kpst.Name + "." + kpstItem.Name] = lvi;
+					m_lvStrings.Items.Add(lvi);
+					m_dStrings[kpst.Name + "." + kpstItem.Name] = lvi;
+				}
 
 				ToolStripMenuItem tsmi = (tsi as ToolStripMenuItem);
 				if(tsmi != null) TrlAddMenuItems(kpst, grp, tsmi.DropDownItems);
@@ -277,8 +295,14 @@ namespace TrlUtil
 		{
 			bool bTrlTab = ((m_tabMain.SelectedTab == m_tabStrings) ||
 				(m_tabMain.SelectedTab == m_tabDialogs));
+
 			m_menuEditNextUntrl.Enabled = bTrlTab;
 			m_tbNextUntrl.Enabled = bTrlTab;
+
+			bool b = CanMoveUnusedToDialog();
+			m_menuEditMoveUnusedToDialog.Enabled = b;
+			m_tbMoveUnusedToDialog.Enabled = b;
+
 			m_tbFind.Enabled = bTrlTab;
 
 			string str = TuDefs.ProductName + " " + PwDefs.VersionString;
@@ -326,7 +350,7 @@ namespace TrlUtil
 
 			if(ofd.ShowDialog() != DialogResult.OK) return;
 
-			KPTranslation kpTrl = null;
+			KPTranslation kpTrl;
 			try
 			{
 				XmlSerializerEx xs = new XmlSerializerEx(typeof(KPTranslation));
@@ -606,7 +630,6 @@ namespace TrlUtil
 		private void OnCustomControlsAfterSelect(object sender, TreeViewEventArgs e)
 		{
 			ShowCustomControlProps(e.Node.Tag as KPControlCustomization);
-			UpdatePreviewForm();
 		}
 
 		private void ShowCustomControlProps(KPControlCustomization kpcc)
@@ -635,6 +658,9 @@ namespace TrlUtil
 				m_tbLayoutW.Text = KpccLayout.ToControlRelativeString(m_kpccLast.Layout.Width);
 				m_tbLayoutH.Text = KpccLayout.ToControlRelativeString(m_kpccLast.Layout.Height);
 			}
+
+			UpdateUIState();
+			UpdatePreviewForm();
 		}
 
 		private void OnCtrlTrlTextChanged(object sender, EventArgs e)
@@ -647,6 +673,7 @@ namespace TrlUtil
 			}
 
 			UpdateStatusImages(null);
+			UpdateUIState();
 			UpdatePreviewForm();
 		}
 
@@ -755,7 +782,7 @@ namespace TrlUtil
 			string strName = ((m_kpccLast != null) ? m_kpccLast.Name : null);
 			m_prev.EnsureControlPageVisible(strName);
 
-			m_prev.ResumeLayout();
+			m_prev.ResumeLayout(true);
 
 			foreach(TabControl tc in lTabControls)
 			{
@@ -1249,6 +1276,40 @@ namespace TrlUtil
 				m_prev = null;
 			}
 			else { Debug.Assert(false); }
+		}
+
+		private bool CanMoveUnusedToDialog()
+		{
+			TextBox tb = m_tbCtrlTrlText;
+			if(!tb.Enabled || tb.ReadOnly || (tb.TextLength != 0)) return false;
+
+			RichTextBox rtb = m_rtbUnusedText;
+			if(!rtb.Enabled || rtb.ReadOnly) return false;
+
+			string str = (rtb.SelectedText ?? string.Empty).Trim();
+			if(str.Length == 0) return false;
+			if(str.IndexOfAny(g_vNewLine) >= 0) return false;
+
+			return true;
+		}
+
+		private void OnEditMoveUnusedToDialog(object sender, EventArgs e)
+		{
+			if(!CanMoveUnusedToDialog()) { Debug.Assert(false); return; }
+
+			TextBox tb = m_tbCtrlTrlText;
+			RichTextBox rtb = m_rtbUnusedText;
+
+			tb.Text = (rtb.SelectedText ?? string.Empty).Trim();
+			rtb.SelectedText = string.Empty;
+
+			m_tabMain.SelectedTab = m_tabDialogs;
+			UIUtil.SetFocus(tb, this);
+		}
+
+		private void OnUnusedTextSelectionChanged(object sender, EventArgs e)
+		{
+			UpdateUIState();
 		}
 	}
 }

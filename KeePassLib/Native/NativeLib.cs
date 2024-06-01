@@ -1,6 +1,6 @@
 /*
   KeePass Password Safe - The Open-Source Password Manager
-  Copyright (C) 2003-2022 Dominik Reichl <dominik.reichl@t-online.de>
+  Copyright (C) 2003-2024 Dominik Reichl <dominik.reichl@t-online.de>
 
   This program is free software; you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -63,7 +63,7 @@ namespace KeePassLib.Native
 				ulong uVersion = 0;
 				try
 				{
-					Type t = Type.GetType("Mono.Runtime");
+					Type t = Type.GetType("Mono.Runtime", false);
 					if(t != null)
 					{
 						MethodInfo mi = t.GetMethod("GetDisplayName",
@@ -82,6 +82,7 @@ namespace KeePassLib.Native
 						}
 						else { Debug.Assert(false); }
 					}
+					else { Debug.Assert(!IsUnix()); }
 				}
 				catch(Exception) { Debug.Assert(false); }
 

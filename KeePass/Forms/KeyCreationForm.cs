@@ -1,6 +1,6 @@
 /*
   KeePass Password Safe - The Open-Source Password Manager
-  Copyright (C) 2003-2022 Dominik Reichl <dominik.reichl@t-online.de>
+  Copyright (C) 2003-2024 Dominik Reichl <dominik.reichl@t-online.de>
 
   This program is free software; you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -31,11 +31,9 @@ using KeePass.Resources;
 using KeePass.UI;
 using KeePass.Util;
 
-using KeePassLib;
 using KeePassLib.Delegates;
 using KeePassLib.Keys;
 using KeePassLib.Native;
-using KeePassLib.Security;
 using KeePassLib.Serialization;
 using KeePassLib.Utility;
 
@@ -44,11 +42,11 @@ namespace KeePass.Forms
 	public partial class KeyCreationForm : Form
 	{
 		private IOConnectionInfo m_ioInfo = new IOConnectionInfo();
-		private bool m_bCreatingNew = false;
+		private bool m_bCreatingNew = true;
 
 		private uint m_uUIAutoBlocked = 0;
 
-		private PwInputControlGroup m_icgPassword = new PwInputControlGroup();
+		private readonly PwInputControlGroup m_icgPassword = new PwInputControlGroup();
 		private Image m_imgKeyFileWarning = null;
 		private Image m_imgAccWarning = null;
 
@@ -68,11 +66,11 @@ namespace KeePass.Forms
 			get { return m_pKey; }
 		}
 
-		private GAction m_fInvokeAfterClose = null;
-		public GAction InvokeAfterClose
-		{
-			get { return m_fInvokeAfterClose; }
-		}
+		// Do not support continuation, because users may wrongly think that
+		// the master key has been changed (despite explanatory dialog text).
+		// https://sourceforge.net/p/keepass/discussion/329221/thread/24cddf6304/
+		// private GAction m_fInvokeAfterClose = null;
+		// public GAction InvokeAfterClose { get { return m_fInvokeAfterClose; } }
 
 		public KeyCreationForm()
 		{
@@ -109,15 +107,15 @@ namespace KeePass.Forms
 			{
 				KeyCreationFormResult rEx = new KeyCreationFormResult();
 				rEx.CompositeKey = f.CompositeKey;
-				rEx.InvokeAfterClose = f.InvokeAfterClose;
+				// rEx.InvokeAfterClose = f.InvokeAfterClose;
 				return rEx;
 			};
 
 			DialogResult dr = ProtectedDialog.ShowDialog<KeyCreationForm,
 				KeyCreationFormResult>(bSecDesk, fConstruct, fResultBuilder, out r);
 
-			GAction fIac = ((r != null) ? r.InvokeAfterClose : null);
-			if(fIac != null) fIac();
+			// GAction fIac = ((r != null) ? r.InvokeAfterClose : null);
+			// if(fIac != null) fIac();
 
 			return dr;
 		}
@@ -133,11 +131,14 @@ namespace KeePass.Forms
 
 			GlobalWindowManager.AddWindow(this);
 
+			string strTitle = (m_bCreatingNew ? KPRes.CreateMasterKey :
+				KPRes.ChangeMasterKey);
+
 			BannerFactory.CreateBannerEx(this, m_bannerImage,
-				Properties.Resources.B48x48_KGPG_Sign, KPRes.CreateMasterKey,
+				Properties.Resources.B48x48_KGPG_Sign, strTitle,
 				m_ioInfo.GetDisplayName());
 			this.Icon = AppIcons.Default;
-			this.Text = KPRes.CreateMasterKey;
+			this.Text = strTitle;
 
 			FontUtil.SetDefaultFont(m_cbPassword);
 			FontUtil.AssignDefaultBold(m_cbPassword);
@@ -145,18 +146,17 @@ namespace KeePass.Forms
 			FontUtil.AssignDefaultBold(m_cbUserAccount);
 
 			UIUtil.ConfigureToolTip(m_ttRect);
-			UIUtil.SetToolTip(m_ttRect, m_tbRepeatPassword, KPRes.PasswordRepeatHint, false);
 			UIUtil.SetToolTip(m_ttRect, m_btnSaveKeyFile, KPRes.KeyFileCreate, false);
 			UIUtil.SetToolTip(m_ttRect, m_btnOpenKeyFile, KPRes.KeyFileUseExisting, false);
 
-			UIUtil.AccSetName(m_tbPassword, m_cbPassword);
-			UIUtil.AccSetName(m_cmbKeyFile, m_cbKeyFile);
-			UIUtil.AccSetName(m_picKeyFileWarning, KPRes.Warning);
-			UIUtil.AccSetName(m_picAccWarning, KPRes.Warning);
+			AccessibilityEx.SetContext(m_tbPassword, m_cbPassword);
+			AccessibilityEx.SetContext(m_cmbKeyFile, m_cbKeyFile);
+			AccessibilityEx.SetName(m_picKeyFileWarning, KPRes.Warning);
+			AccessibilityEx.SetName(m_picAccWarning, KPRes.Warning);
 
-			Debug.Assert(!m_lblIntro.AutoSize); // For RTL support
-			if(!m_bCreatingNew)
-				m_lblIntro.Text = KPRes.ChangeMasterKeyIntroShort;
+			// Debug.Assert(!m_lblIntro.AutoSize); // For RTL support
+			// if(!m_bCreatingNew)
+			//	m_lblIntro.Text = KPRes.ChangeMasterKeyIntroShort;
 
 			m_cbPassword.Checked = true;
 			m_icgPassword.Attach(m_tbPassword, m_cbHidePassword, m_lblRepeatPassword,
@@ -262,7 +262,9 @@ namespace KeePass.Forms
 			UIUtil.SetToolTipByText(m_ttRect, m_cmbKeyFile);
 			UIUtil.SetEnabledFast(bKeyFile && !bKeyProv, m_btnOpenKeyFile, m_btnSaveKeyFile);
 
-			UIUtil.SetEnabled(m_btnOK, (bPassword || bKeyFileOK || bUserAccount));
+			bool bOK = (bPassword || bKeyFileOK || bUserAccount); // At least one
+			bOK &= (!bKeyFile || bKeyFileOK); // Disallow checked without selection
+			UIUtil.SetEnabled(m_btnOK, bOK);
 
 			--m_uUIAutoBlocked;
 		}
@@ -307,35 +309,44 @@ namespace KeePass.Forms
 			UpdateUIState();
 		}
 
+		private bool EnsureNormalDesktop()
+		{
+			if(!m_bSecureDesktop) return true;
+
+			MessageService.ShowWarning(KPRes.SecDeskOpUnsupported);
+			return false;
+		}
+
 		private void OnClickKeyFileCreate(object sender, EventArgs e)
 		{
-			IOConnectionInfo ioc = m_ioInfo;
-			bool bSecDesk = m_bSecureDesktop;
+			// if(!EnsureNormalDesktop()) return;
 
-			GAction f = delegate()
+			// IOConnectionInfo ioc = m_ioInfo;
+			// bool bSecDesk = m_bSecureDesktop;
+			// GAction f = delegate() {
+
+			KeyFileCreationForm dlg = new KeyFileCreationForm();
+			dlg.InitEx(m_ioInfo);
+			dlg.SecureDesktopMode = m_bSecureDesktop;
+
+			DialogResult dr = dlg.ShowDialog();
+			if(dr == DialogResult.OK) // && !bSecDesk)
 			{
-				KeyFileCreationForm dlg = new KeyFileCreationForm();
-				dlg.InitEx(ioc);
-
-				DialogResult dr = dlg.ShowDialog();
-				if((dr == DialogResult.OK) && !bSecDesk)
+				string strFile = dlg.ResultFile;
+				if(!string.IsNullOrEmpty(strFile))
 				{
-					string strFile = dlg.ResultFile;
-					if(!string.IsNullOrEmpty(strFile))
-					{
-						m_cmbKeyFile.Items.Add(strFile);
-						m_cmbKeyFile.SelectedIndex = m_cmbKeyFile.Items.Count - 1;
+					m_cmbKeyFile.Items.Add(strFile);
+					m_cmbKeyFile.SelectedIndex = m_cmbKeyFile.Items.Count - 1;
 
-						UpdateUIState();
-					}
-					else { Debug.Assert(false); }
+					UpdateUIState();
 				}
+				else { Debug.Assert(false); }
+			}
 
-				UIUtil.DestroyForm(dlg);
-			};
+			UIUtil.DestroyForm(dlg);
 
-			ProtectedDialog.ContinueOnNormalDesktop(f, this, ref m_fInvokeAfterClose,
-				bSecDesk);
+			// ProtectedDialog.ContinueOnNormalDesktop(f, this,
+			//	ref m_fInvokeAfterClose, bSecDesk);
 		}
 
 		private void OnClickKeyFileBrowse(object sender, EventArgs e)
@@ -370,10 +381,14 @@ namespace KeePass.Forms
 
 		private void ShowHelpEx(string strTopic, string strSection)
 		{
-			GAction f = delegate() { AppHelp.ShowHelp(strTopic, strSection); };
+			if(!EnsureNormalDesktop()) return;
 
-			ProtectedDialog.ContinueOnNormalDesktop(f, this, ref m_fInvokeAfterClose,
-				m_bSecureDesktop);
+			// GAction f = delegate() {
+
+			AppHelp.ShowHelp(strTopic, strSection);
+
+			// ProtectedDialog.ContinueOnNormalDesktop(f, this,
+			//	ref m_fInvokeAfterClose, m_bSecureDesktop);
 		}
 
 		private void OnBtnHelp(object sender, EventArgs e)

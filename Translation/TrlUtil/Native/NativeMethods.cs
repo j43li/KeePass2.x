@@ -1,6 +1,6 @@
 ﻿/*
   KeePass Password Safe - The Open-Source Password Manager
-  Copyright (C) 2003-2022 Dominik Reichl <dominik.reichl@t-online.de>
+  Copyright (C) 2003-2024 Dominik Reichl <dominik.reichl@t-online.de>
 
   This program is free software; you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -27,6 +27,9 @@ namespace TrlUtil.Native
 	internal static class NativeMethods
 	{
 		internal const int WM_UPDATEUISTATE = 0x0128;
+
+		private const int TCM_FIRST = 0x1300;
+		internal const int TCM_SETCURSEL = TCM_FIRST + 12;
 
 		internal const int UIS_CLEAR = 2;
 

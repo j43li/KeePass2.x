@@ -1,6 +1,6 @@
 /*
   KeePass Password Safe - The Open-Source Password Manager
-  Copyright (C) 2003-2022 Dominik Reichl <dominik.reichl@t-online.de>
+  Copyright (C) 2003-2024 Dominik Reichl <dominik.reichl@t-online.de>
 
   This program is free software; you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -24,13 +24,10 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
-using System.Media;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
-using System.Windows.Forms.VisualStyles;
 
 using Microsoft.Win32;
 
@@ -77,7 +74,15 @@ namespace KeePass.UI
 		private const int FwsNormal = 0;
 		private const int FwsMaximized = 2; // Compatible with FormWindowState
 
-		private static bool g_bScreenReaderActive = false;
+		// The number of characters that Windows draws in the window title bar
+		// and in the tooltip of the task bar item is limited:
+		// Windows XP Classic: 254 /  79,
+		// Windows XP Theme:   259 /  79,
+		// Windows 7 Classic:  254 / 259,
+		// Windows 7 Theme:    259 / 259,
+		// Windows 8.1:        255 / 259,
+		// Windows 11:         255 / 259.
+		internal const int MaxWindowTitleLength = 254;
 
 		private static bool g_bVistaStyleLists = false;
 		public static bool VistaStyleListsSupported
@@ -118,32 +123,7 @@ namespace KeePass.UI
 			g_bVistaStyleLists = (WinUtil.IsAtLeastWindowsVista &&
 				(Environment.Version.Major >= 2));
 
-			OnSystemSettingChange();
-		}
-
-		internal static void OnSystemSettingChange()
-		{
-			try
-			{
-				if(NativeLib.IsUnix()) return;
-
-				Debug.Assert(Marshal.SizeOf(typeof(bool)) == 4);
-				Debug.Assert(Marshal.SizeOf(typeof(int)) == 4);
-				int i = 0;
-				if(NativeMethods.SystemParametersInfoI32(
-					NativeMethods.SPI_GETSCREENREADER, 0, ref i, 0))
-				{
-					bool b = (i != 0);
-#if DEBUG
-					if(b != g_bScreenReaderActive)
-						Trace.WriteLine("Screen reader is " + (b ?
-							string.Empty : "in") + "active.");
-#endif
-					g_bScreenReaderActive = b;
-				}
-				else { Debug.Assert(false); }
-			}
-			catch(Exception) { Debug.Assert(false); }
+			AccessibilityEx.OnSystemSettingChange();
 		}
 
 		internal static NativeMethods.CHARFORMAT2 RtfGetCharFormat(RichTextBox rtb)
@@ -727,7 +707,7 @@ namespace KeePass.UI
 
 				if(pe.ParentGroup != null)
 				{
-					string strGroup = pe.ParentGroup.GetFullPath(" - ", false);
+					string strGroup = pe.ParentGroup.GetFullPath(true, false);
 					if(strGroup != lvg.Header)
 					{
 						lvg = new ListViewGroup(strGroup, HorizontalAlignment.Left);
@@ -826,7 +806,6 @@ namespace KeePass.UI
 
 			ListViewGroup lvg = new ListViewGroup(Guid.NewGuid().ToString());
 			DateTime dtNow = DateTime.UtcNow;
-			Regex rxSeqCmt = null;
 			bool bFirstEntry = true;
 
 			foreach(AutoTypeCtx ctx in lCtxs)
@@ -839,7 +818,7 @@ namespace KeePass.UI
 
 				if(pe.ParentGroup != null)
 				{
-					string strGroup = pe.ParentGroup.GetFullPath(" - ", true);
+					string strGroup = pe.ParentGroup.GetFullPath(true, true);
 					if(strGroup != lvg.Header)
 					{
 						lvg = new ListViewGroup(strGroup, HorizontalAlignment.Left);
@@ -881,40 +860,30 @@ namespace KeePass.UI
 				if((f & AceAutoTypeCtxFlags.ColNotes) != AceAutoTypeCtxFlags.None)
 					lvi.SubItems.Add(StrUtil.MultiToSingleLine(SprEngine.Compile(
 						pe.Strings.ReadSafe(PwDefs.NotesField), sprCtx)));
+
+				string strSeqFlt = null;
 				if((f & AceAutoTypeCtxFlags.ColSequenceComments) != AceAutoTypeCtxFlags.None)
 				{
-					if(rxSeqCmt == null)
-						rxSeqCmt = new Regex("\\{[Cc]:[^\\}]*\\}");
+					List<string> lCmt = new List<string>();
+					strSeqFlt = SprEngine.RemoveComments(ctx.Sequence, lCmt, sprCtx);
 
-					string strSeqCmt = string.Empty, strImpSeqCmt = string.Empty;
-					foreach(Match m in rxSeqCmt.Matches(ctx.Sequence))
+					string str = string.Empty;
+					if(lCmt.Count != 0)
 					{
-						string strPart = m.Value;
-						if(strPart == null) { Debug.Assert(false); continue; }
-						if(strPart.Length < 4) { Debug.Assert(false); continue; }
+						List<string> lCmtImp = lCmt.FindAll(strCmt =>
+							strCmt.StartsWith("!")); // Important comment
+						for(int i = 0; i < lCmtImp.Count; ++i)
+							lCmtImp[i] = lCmtImp[i].Substring(1);
 
-						strPart = strPart.Substring(3, strPart.Length - 4).Trim();
-						bool bImp = strPart.StartsWith("!"); // Important comment
-						if(bImp) strPart = strPart.Substring(1);
-						if(strPart.Length == 0) continue;
-
-						if(bImp)
-						{
-							if(strImpSeqCmt.Length > 0) strImpSeqCmt += " - ";
-							strImpSeqCmt += strPart;
-						}
-						else
-						{
-							if(strSeqCmt.Length > 0) strSeqCmt += " - ";
-							strSeqCmt += strPart;
-						}
+						str = string.Join(" - ", ((lCmtImp.Count != 0) ?
+							lCmtImp : lCmt).ToArray());
 					}
 
-					lvi.SubItems.Add((strImpSeqCmt.Length > 0) ? strImpSeqCmt :
-						strSeqCmt);
+					lvi.SubItems.Add(str);
 				}
 				if((f & AceAutoTypeCtxFlags.ColSequence) != AceAutoTypeCtxFlags.None)
-					lvi.SubItems.Add(ctx.Sequence);
+					lvi.SubItems.Add(strSeqFlt ?? ctx.Sequence);
+
 				Debug.Assert(lvi.SubItems.Count == lv.Columns.Count);
 
 				if(!UIUtil.ColorsEqual(pe.ForegroundColor, Color.Empty))
@@ -941,12 +910,20 @@ namespace KeePass.UI
 			UIUtil.ResizeColumns(lv, true);
 		}
 
+		public static int GetHScrollBarHeight()
+		{
+			try { return SystemInformation.HorizontalScrollBarHeight; }
+			catch(Exception) { Debug.Assert(false); }
+
+			return DpiUtil.ScaleIntY(18); // Default theme on Windows Vista
+		}
+
 		public static int GetVScrollBarWidth()
 		{
 			try { return SystemInformation.VerticalScrollBarWidth; }
 			catch(Exception) { Debug.Assert(false); }
 
-			return 18; // Default theme on Windows Vista
+			return DpiUtil.ScaleIntX(18); // Default theme on Windows Vista
 		}
 
 		/// <summary>
@@ -991,7 +968,7 @@ namespace KeePass.UI
 
 			if(bIncludeAllFiles)
 			{
-				if(sb.Length > 0) sb.Append(@"|");
+				if(sb.Length > 0) sb.Append('|');
 				sb.Append(KPRes.AllFiles);
 				sb.Append(@" (*.*)|*.*");
 			}
@@ -1081,12 +1058,9 @@ namespace KeePass.UI
 			if(!string.IsNullOrEmpty(strTitle))
 				sfd.Title = strTitle;
 
-			if(strContext != null)
-			{
-				if((strContext == AppDefs.FileDialogContext.Database) &&
-					(Program.Config.Defaults.FileSaveAsDirectory.Length > 0))
-					sfd.InitialDirectory = Program.Config.Defaults.FileSaveAsDirectory;
-			}
+			if((strContext == AppDefs.FileDialogContext.Database) &&
+				(Program.Config.Defaults.FileSaveAsDirectory.Length != 0))
+				sfd.InitialDirectory = Program.Config.Defaults.FileSaveAsDirectory;
 
 			return sfd;
 		}
@@ -1168,6 +1142,8 @@ namespace KeePass.UI
 
 			dlg.FontMustExist = true;
 			dlg.ShowEffects = bEffects;
+
+			Debug.Assert(!dlg.ShowColor);
 
 			return dlg;
 		}
@@ -1301,7 +1277,7 @@ namespace KeePass.UI
 			if(lv == null) throw new ArgumentNullException("lv");
 
 			ListView.SelectedListViewItemCollection lvsc = lv.SelectedItems;
-			if(lvsc == null) { Debug.Assert(false); return new object[0]; }
+			if(lvsc == null) { Debug.Assert(false); return MemUtil.EmptyArray<object>(); }
 			int n = lvsc.Count; // Getting Count sends a message
 
 			object[] p = new object[n];
@@ -1396,6 +1372,15 @@ namespace KeePass.UI
 
 			try
 			{
+				if(NativeLib.IsUnix())
+				{
+					btn.FlatStyle = FlatStyle.Standard;
+					btn.TextImageRelation = TextImageRelation.ImageBeforeText;
+					btn.Image = (bSetShield ? GetShieldBitmap(
+						DpiUtil.ScaleIntX(15), DpiUtil.ScaleIntY(15)) : null);
+					return;
+				}
+
 				if(btn.FlatStyle != FlatStyle.System)
 				{
 					Debug.Assert(false);
@@ -1433,9 +1418,9 @@ namespace KeePass.UI
 		// }
 
 		public static void ConfigureTbButton(ToolStripItem tb, string strText,
-			string strTooltip)
+			string strToolTip)
 		{
-			ConfigureTbButton(tb, strText, strTooltip, null);
+			ConfigureTbButton(tb, strText, strToolTip, null);
 		}
 
 		public static void ConfigureTbButton(ToolStripItem tb, string strText,
@@ -1446,8 +1431,8 @@ namespace KeePass.UI
 			string strT = (strText ?? string.Empty);
 			string strTT = (strToolTip ?? strT);
 
-			strT = StrUtil.TrimDots(StrUtil.RemoveAccelerator(strT), true);
-			strTT = StrUtil.TrimDots(StrUtil.RemoveAccelerator(strTT), true);
+			strT = StrUtil.CommandToText(strT);
+			strTT = StrUtil.CommandToText(strTT);
 
 			Debug.Assert((strT.Length >= 1) || (tb.Text.Length == 0));
 			tb.Text = strT;
@@ -1465,7 +1450,7 @@ namespace KeePass.UI
 			if(strT.Length == 0)
 			{
 				ToolStripControlHost tsch = (tb as ToolStripControlHost);
-				if(tsch != null) AccSetName(tsch.Control, strTT);
+				if(tsch != null) AccessibilityEx.SetName(tsch.Control, strTT);
 				else { Debug.Assert(false); }
 			}
 		}
@@ -1547,7 +1532,7 @@ namespace KeePass.UI
 			}
 			catch(Exception) { Debug.Assert(false); }
 
-			if(bAcc) AccSetName(c, strText);
+			if(bAcc) AccessibilityEx.SetName(c, strText);
 		}
 
 		internal static void SetToolTip(ToolStripControlHost tsch, string strText,
@@ -1558,7 +1543,7 @@ namespace KeePass.UI
 			try { tsch.ToolTipText = strText; }
 			catch(Exception) { Debug.Assert(false); }
 
-			if(bAcc) AccSetName(tsch.Control, strText);
+			if(bAcc) AccessibilityEx.SetName(tsch.Control, strText);
 		}
 
 		internal static void SetToolTipByText(ToolTip tt, Control c)
@@ -1728,8 +1713,7 @@ namespace KeePass.UI
 
 			if(bSetImage)
 			{
-				Image img = null;
-
+				Image img;
 				if(bChecked)
 				{
 					if(g_bmpCheck == null)
@@ -1916,7 +1900,7 @@ namespace KeePass.UI
 			if(ColorsEqual(clrBase, Color.White)) return Color.FromArgb(238, 238, 255);
 
 			float b = clrBase.GetBrightness();
-			if(b >= 0.5) return UIUtil.DarkenColor(clrBase, 0.1);
+			if(b >= 0.5f) return UIUtil.DarkenColor(clrBase, 0.1);
 			return UIUtil.LightenColor(clrBase, 0.25);
 		}
 
@@ -2035,6 +2019,32 @@ namespace KeePass.UI
 			catch(Exception) { Debug.Assert(false); return false; }
 
 			return true;
+		}
+
+		internal static int[] GetDisplayIndices(ListView lv)
+		{
+			if(lv == null) { Debug.Assert(false); return MemUtil.EmptyArray<int>(); }
+
+			int c = lv.Columns.Count;
+			int[] v = new int[c];
+			bool[] vDI = new bool[c];
+
+			for(int i = 0; i < c; ++i)
+			{
+				int di = lv.Columns[i].DisplayIndex;
+				if((di < 0) || (di >= c)) { Debug.Assert(false); break; }
+
+				v[i] = di;
+				vDI[di] = true;
+			}
+
+			if(Array.IndexOf<bool>(vDI, false) >= 0)
+			{
+				Debug.Assert(false); // Invalid display indices
+				for(int i = 0; i < c; ++i) v[i] = i;
+			}
+
+			return v;
 		}
 
 		public static void SetDisplayIndices(ListView lv, int[] v)
@@ -2347,7 +2357,8 @@ namespace KeePass.UI
 		{
 			if(lv == null) { Debug.Assert(false); return null; }
 
-			int scrY = NativeMethods.GetScrollPosY(lv.Handle);
+			int scrY = NativeMethods.GetScrollPos(lv.Handle,
+				NativeMethods.ScrollBarDirection.SB_VERT);
 			int idxTop = GetTopVisibleItem(lv);
 
 			// Fix index-based scroll position
@@ -2512,7 +2523,7 @@ namespace KeePass.UI
 				if(ws == FwsMaximized)
 				{
 					if(bSizable && f.MaximizeBox)
-						f.WindowState = FormWindowState.Maximized;
+						SetWindowState(f, FormWindowState.Maximized);
 					else { Debug.Assert(false); }
 
 					return; // Ignore the saved size; restore to default
@@ -2723,11 +2734,10 @@ namespace KeePass.UI
 			if(c == null) { Debug.Assert(false); return; }
 			// fParent may be null
 
-			try
-			{
-				Debug.Assert(c.Visible && c.Enabled);
-				if(fParent != null) fParent.ActiveControl = c;
-			}
+			Debug.Assert(c.Enabled);
+			Debug.Assert(c.Visible || (fParent == null) || !fParent.Visible);
+
+			try { if(fParent != null) fParent.ActiveControl = c; }
 			catch(Exception) { Debug.Assert(false); }
 
 			try
@@ -3610,6 +3620,7 @@ namespace KeePass.UI
 			return true;
 		} */
 
+		[Obsolete]
 		public static void RemoveBannerIfNecessary(Form f)
 		{
 			if(f == null) { Debug.Assert(false); return; }
@@ -3619,8 +3630,9 @@ namespace KeePass.UI
 				Screen s = Screen.FromControl(f);
 				if(s == null) { Debug.Assert(false); return; }
 
-				int hForm = f.Height;
-				if(s.WorkingArea.Height >= hForm) return;
+				Rectangle rW = s.WorkingArea;
+				Rectangle rF = f.Bounds;
+				if(rF.Height <= rW.Height) return;
 
 				PictureBox pbBanner = null;
 				foreach(Control c in f.Controls)
@@ -3652,8 +3664,8 @@ namespace KeePass.UI
 				if(pbBanner == null) return; // No assert
 				Debug.Assert(pbBanner.Name == "m_bannerImage");
 
-				int dy = pbBanner.Height;
-				if((dy <= 0) || (dy >= hForm)) { Debug.Assert(false); return; }
+				int hB = pbBanner.Height;
+				if((hB <= 0) || (hB >= rF.Height)) { Debug.Assert(false); return; }
 
 				f.SuspendLayout();
 				try
@@ -3663,14 +3675,21 @@ namespace KeePass.UI
 					foreach(Control c in f.Controls)
 					{
 						if(c == null) { Debug.Assert(false); }
+						else if(c.Dock != DockStyle.None) { }
 						else if(c != pbBanner)
 						{
 							Point pt = c.Location;
-							c.Location = new Point(pt.X, pt.Y - dy);
+							c.Location = new Point(pt.X, pt.Y - hB);
 						}
 					}
 
-					f.Height = hForm - dy;
+					rF.Height -= hB;
+
+					if(rF.Height < rW.Height)
+						rF.Y = rW.Y + ((rW.Height - rF.Height) / 2);
+					else rF.Y = rW.Y;
+
+					f.Bounds = rF;
 				}
 				catch(Exception) { Debug.Assert(false); }
 				finally { f.ResumeLayout(); }
@@ -3751,18 +3770,19 @@ namespace KeePass.UI
 		internal static int GetEntryIconIndex(PwDatabase pd, PwEntry pe,
 			DateTime dtNow)
 		{
+			Debug.Assert(pd != null);
 			if(pe == null) { Debug.Assert(false); return (int)PwIcon.Key; }
 
 			if(pe.Expires && (pe.ExpiryTime <= dtNow))
 				return (int)PwIcon.Expired;
 
-			if(pe.CustomIconUuid == PwUuid.Zero)
+			if(pe.CustomIconUuid.Equals(PwUuid.Zero))
 				return (int)pe.IconId;
 
 			int i = -1;
 			if(pd != null) i = pd.GetCustomIconIndex(pe.CustomIconUuid);
-			else { Debug.Assert(false); }
 			if(i >= 0) return ((int)PwIcon.Count + i);
+
 			Debug.Assert(false);
 			return (int)pe.IconId;
 		}
@@ -3827,55 +3847,155 @@ namespace KeePass.UI
 			}
 		}
 
-		internal static bool AccIsEnabled()
+		private static string GetColorName(Color clr)
 		{
-			return (Program.Config.UI.OptimizeForScreenReader || g_bScreenReaderActive);
+			int iClr = clr.ToArgb();
+
+			foreach(KnownColor kc in Enum.GetValues(typeof(KnownColor)))
+			{
+				if(((kc >= KnownColor.ActiveBorder) && (kc <= KnownColor.WindowText)) ||
+					((kc >= KnownColor.ButtonFace) && (kc <= KnownColor.MenuHighlight)))
+					continue; // Ignore dynamic colors
+
+				Color clrKnown = Color.FromKnownColor(kc);
+				if(clrKnown.ToArgb() == iClr) return clrKnown.Name;
+			}
+
+			return null;
 		}
 
-		internal static void AccSetName(Control c, string strName)
+		internal static string ColorToString(Color clr)
 		{
-			AccSetName(c, strName, null);
+			if(ColorsEqual(clr, Color.Empty)) return KPRes.None;
+
+			StringBuilder sb = new StringBuilder();
+			sb.Append(StrUtil.ColorToUnnamedHtml(clr, false));
+
+			if(clr.A != 255)
+			{
+				sb.Append(", A = #");
+				sb.Append(clr.A.ToString("X2"));
+			}
+
+			string strName = GetColorName(clr);
+			if(!string.IsNullOrEmpty(strName))
+			{
+				sb.Append(" (");
+				sb.Append(strName);
+				sb.Append(')');
+			}
+
+			return sb.ToString();
 		}
 
-		internal static void AccSetName(Control c, string strName, string strNameSub)
+		internal static void AdjustDropDownWidth(ComboBox cmb)
 		{
-			if(Program.DesignMode) return; // For quality progress bar, ...
-			if(c == null) { Debug.Assert(false); return; }
+			if(cmb == null) { Debug.Assert(false); return; }
 
 			try
 			{
-				if(!AccIsEnabled()) return;
+				Font f = cmb.Font;
+				int w = 0;
 
-				string str;
-				if(!string.IsNullOrEmpty(strName))
+				foreach(object o in cmb.Items)
 				{
-					if(!string.IsNullOrEmpty(strNameSub))
-						str = strName + " \u2013 " + strNameSub;
-					else str = strName;
+					if(o == null) { Debug.Assert(false); continue; }
+
+					string str = o.ToString();
+					if(string.IsNullOrEmpty(str)) continue;
+
+					w = Math.Max(w, TextRenderer.MeasureText(str, f).Width);
 				}
-				else str = strNameSub;
+				w += UIUtil.GetVScrollBarWidth();
 
-				c.AccessibleName = str; // Null is allowed
+				w = Math.Max(w, cmb.Width);
 
-				if((c is PictureBox) || (c is QualityProgressBar))
-					c.AccessibleRole = AccessibleRole.StaticText;
+				Screen s = (Screen.FromControl(cmb) ?? Screen.PrimaryScreen);
+				if(s != null) w = Math.Min(w, s.WorkingArea.Width);
+				else { Debug.Assert(false); }
+
+				if(cmb.DropDownWidth != w) cmb.DropDownWidth = w;
 			}
 			catch(Exception) { Debug.Assert(false); }
 		}
 
-		internal static void AccSetName(Control c, Control cNameSource)
+		private static Dictionary<ulong, Bitmap> g_dShields = null;
+		private static Bitmap GetShieldBitmap(int w, int h)
 		{
-			if(cNameSource == null) { Debug.Assert(false); return; }
+			if(w <= 0) { Debug.Assert(w == 0); w = GetSmallIconSize().Width; }
+			if(h <= 0) { Debug.Assert(h == 0); h = GetSmallIconSize().Height; }
+
+			if(g_dShields == null) g_dShields = new Dictionary<ulong, Bitmap>();
+
+			ulong k = ((ulong)(uint)w << 32) | (uint)h;
+			Bitmap bmp;
+			if(g_dShields.TryGetValue(k, out bmp)) return bmp;
 
 			try
 			{
-				Debug.Assert((c != null) && (c.TabIndex == (cNameSource.TabIndex + 1)));
-				Debug.Assert(c != cNameSource);
+				if(!NativeLib.IsUnix())
+				{
+					IntPtr hIcon = IntPtr.Zero;
+					if(NativeMethods.LoadIconWithScaleDown(IntPtr.Zero,
+						NativeMethods.MakeIntResource(NativeMethods.IDI_SHIELD),
+						w, h, ref hIcon) >= 0)
+					{
+						if(hIcon != IntPtr.Zero)
+						{
+							using(Icon ico = Icon.FromHandle(hIcon))
+							{
+								bmp = IconToBitmap(ico, w, h);
+							}
 
-				string str = StrUtil.RemoveAccelerator(cNameSource.Text ?? string.Empty);
-				AccSetName(c, str, null);
+							if(!NativeMethods.DestroyIcon(hIcon)) { Debug.Assert(false); }
+						}
+						else { Debug.Assert(false); }
+					}
+					else { Debug.Assert(false); }
+				}
 			}
 			catch(Exception) { Debug.Assert(false); }
+
+			if(bmp == null) bmp = IconToBitmap(SystemIcons.Shield, w, h);
+
+			g_dShields[k] = bmp;
+			return bmp;
+		}
+
+		internal static Bitmap AddShieldOverlay(Image imgBase)
+		{
+			if(imgBase == null) { Debug.Assert(false); return null; }
+
+			int w = imgBase.Width, h = imgBase.Height;
+
+			Bitmap bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+			using(Graphics g = Graphics.FromImage(bmp))
+			{
+				g.Clear(Color.Transparent);
+				g.DrawImage(imgBase, 0, 0, w, h);
+
+				if((w >= 2) && (h >= 2))
+				{
+					int wHalf = w >> 1, hHalf = h >> 1;
+
+					Bitmap bmpShield = GetShieldBitmap(wHalf, hHalf);
+					if(bmpShield != null)
+						g.DrawImage(bmpShield, wHalf, hHalf, wHalf, hHalf);
+					else { Debug.Assert(false); }
+				}
+				else { Debug.Assert(false); }
+			}
+
+			return bmp;
+		}
+
+		internal static string GetDialogNoShowAgainText(string strDefault)
+		{
+			string str = KPRes.DialogNoShowAgain;
+			if(string.IsNullOrEmpty(strDefault)) return str;
+
+			return Program.Translation.CombineToSentence(StrUtil.TrimDots(
+				str, true), KPRes.AlwaysP.Replace("{PARAM}", strDefault));
 		}
 	}
 }

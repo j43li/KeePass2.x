@@ -98,6 +98,8 @@
 			this.m_ctxStrMoveToPassword = new System.Windows.Forms.ToolStripMenuItem();
 			this.m_ctxStrMoveToUrl = new System.Windows.Forms.ToolStripMenuItem();
 			this.m_ctxStrMoveToNotes = new System.Windows.Forms.ToolStripMenuItem();
+			this.m_ctxStrSep3 = new System.Windows.Forms.ToolStripSeparator();
+			this.m_ctxStrOtpGen = new System.Windows.Forms.ToolStripMenuItem();
 			this.m_tabProperties = new System.Windows.Forms.TabPage();
 			this.m_btnTags = new System.Windows.Forms.Button();
 			this.m_linkTagsInh = new System.Windows.Forms.LinkLabel();
@@ -106,13 +108,13 @@
 			this.m_lvCustomData = new KeePass.UI.CustomListViewEx();
 			this.m_tbTags = new System.Windows.Forms.TextBox();
 			this.m_lblTags = new System.Windows.Forms.Label();
-			this.m_btnPickFgColor = new System.Windows.Forms.Button();
+			this.m_btnPickFgColor = new KeePass.UI.ColorButtonEx();
 			this.m_cbCustomForegroundColor = new System.Windows.Forms.CheckBox();
 			this.m_tbUuid = new System.Windows.Forms.TextBox();
 			this.m_lblUuid = new System.Windows.Forms.Label();
 			this.m_lblOverrideUrl = new System.Windows.Forms.Label();
 			this.m_cbCustomBackgroundColor = new System.Windows.Forms.CheckBox();
-			this.m_btnPickBgColor = new System.Windows.Forms.Button();
+			this.m_btnPickBgColor = new KeePass.UI.ColorButtonEx();
 			this.m_cmbOverrideUrl = new KeePass.UI.ImageComboBoxEx();
 			this.m_tabAutoType = new System.Windows.Forms.TabPage();
 			this.m_btnAutoTypeMore = new System.Windows.Forms.Button();
@@ -140,7 +142,11 @@
 			this.m_ctxAutoTypeSep1 = new System.Windows.Forms.ToolStripSeparator();
 			this.m_ctxAutoTypeSelectAll = new System.Windows.Forms.ToolStripMenuItem();
 			this.m_tabHistory = new System.Windows.Forms.TabPage();
-			this.m_lblPrev = new System.Windows.Forms.Label();
+			this.m_btnHistoryMore = new System.Windows.Forms.Button();
+			this.m_btnHistoryCompare = new System.Windows.Forms.Button();
+			this.m_lblPasswordModifiedData = new System.Windows.Forms.Label();
+			this.m_lblPasswordModified = new System.Windows.Forms.Label();
+			this.m_lblVersions = new System.Windows.Forms.Label();
 			this.m_lblModifiedData = new System.Windows.Forms.Label();
 			this.m_lblModified = new System.Windows.Forms.Label();
 			this.m_lblCreatedData = new System.Windows.Forms.Label();
@@ -149,21 +155,28 @@
 			this.m_btnHistoryView = new System.Windows.Forms.Button();
 			this.m_btnHistoryRestore = new System.Windows.Forms.Button();
 			this.m_lvHistory = new KeePass.UI.CustomListViewEx();
+			this.m_ctxHst = new KeePass.UI.CustomContextMenuStripEx(this.components);
+			this.m_ctxHstSelectAll = new System.Windows.Forms.ToolStripMenuItem();
+			this.m_ctxHstDeleteAll = new System.Windows.Forms.ToolStripMenuItem();
 			this.m_btnTools = new System.Windows.Forms.Button();
 			this.m_bannerImage = new System.Windows.Forms.PictureBox();
 			this.m_ctxTools = new KeePass.UI.CustomContextMenuStripEx(this.components);
 			this.m_ctxToolsHelp = new System.Windows.Forms.ToolStripMenuItem();
 			this.m_ctxToolsSep0 = new System.Windows.Forms.ToolStripSeparator();
+			this.m_ctxToolsCopyInitialPassword = new System.Windows.Forms.ToolStripMenuItem();
+			this.m_ctxToolsSep1 = new System.Windows.Forms.ToolStripSeparator();
 			this.m_ctxToolsUrlHelp = new System.Windows.Forms.ToolStripMenuItem();
 			this.m_ctxToolsUrlSelApp = new System.Windows.Forms.ToolStripMenuItem();
 			this.m_ctxToolsUrlSelDoc = new System.Windows.Forms.ToolStripMenuItem();
-			this.m_ctxToolsSep1 = new System.Windows.Forms.ToolStripSeparator();
+			this.m_ctxToolsSep2 = new System.Windows.Forms.ToolStripSeparator();
 			this.m_ctxToolsFieldRefs = new System.Windows.Forms.ToolStripMenuItem();
 			this.m_ctxToolsFieldRefsInTitle = new System.Windows.Forms.ToolStripMenuItem();
 			this.m_ctxToolsFieldRefsInUserName = new System.Windows.Forms.ToolStripMenuItem();
 			this.m_ctxToolsFieldRefsInPassword = new System.Windows.Forms.ToolStripMenuItem();
 			this.m_ctxToolsFieldRefsInUrl = new System.Windows.Forms.ToolStripMenuItem();
 			this.m_ctxToolsFieldRefsInNotes = new System.Windows.Forms.ToolStripMenuItem();
+			this.m_ctxToolsSep3 = new System.Windows.Forms.ToolStripSeparator();
+			this.m_ctxToolsOtpGen = new System.Windows.Forms.ToolStripMenuItem();
 			this.m_ctxBinAttach = new KeePass.UI.CustomContextMenuStripEx(this.components);
 			this.m_ctxBinImportFile = new System.Windows.Forms.ToolStripMenuItem();
 			this.m_ctxBinSep0 = new System.Windows.Forms.ToolStripSeparator();
@@ -179,6 +192,7 @@
 			this.m_tabAutoType.SuspendLayout();
 			this.m_ctxAutoType.SuspendLayout();
 			this.m_tabHistory.SuspendLayout();
+			this.m_ctxHst.SuspendLayout();
 			((System.ComponentModel.ISupportInitialize)(this.m_bannerImage)).BeginInit();
 			this.m_ctxTools.SuspendLayout();
 			this.m_ctxBinAttach.SuspendLayout();
@@ -379,6 +393,7 @@
 			this.m_tabMain.SelectedIndex = 0;
 			this.m_tabMain.Size = new System.Drawing.Size(475, 368);
 			this.m_tabMain.TabIndex = 2;
+			this.m_tabMain.SelectedIndexChanged += new System.EventHandler(this.OnTabMainSelectedIndexChanged);
 			// 
 			// m_tabEntry
 			// 
@@ -713,16 +728,18 @@
             this.m_ctxStrSep1,
             this.m_ctxStrSelectAll,
             this.m_ctxStrSep2,
-            this.m_ctxStrMoveTo});
+            this.m_ctxStrMoveTo,
+            this.m_ctxStrSep3,
+            this.m_ctxStrOtpGen});
 			this.m_ctxStr.Name = "m_ctxStr";
-			this.m_ctxStr.Size = new System.Drawing.Size(151, 154);
+			this.m_ctxStr.Size = new System.Drawing.Size(205, 182);
 			this.m_ctxStr.Opening += new System.ComponentModel.CancelEventHandler(this.OnCtxStrOpening);
 			// 
 			// m_ctxStrCopyName
 			// 
 			this.m_ctxStrCopyName.Image = global::KeePass.Properties.Resources.B16x16_EditCopy;
 			this.m_ctxStrCopyName.Name = "m_ctxStrCopyName";
-			this.m_ctxStrCopyName.Size = new System.Drawing.Size(150, 22);
+			this.m_ctxStrCopyName.Size = new System.Drawing.Size(204, 22);
 			this.m_ctxStrCopyName.Text = "Copy &Name(s)";
 			this.m_ctxStrCopyName.Click += new System.EventHandler(this.OnCtxStrCopyName);
 			// 
@@ -730,20 +747,20 @@
 			// 
 			this.m_ctxStrCopyValue.Image = global::KeePass.Properties.Resources.B16x16_EditCopy;
 			this.m_ctxStrCopyValue.Name = "m_ctxStrCopyValue";
-			this.m_ctxStrCopyValue.Size = new System.Drawing.Size(150, 22);
+			this.m_ctxStrCopyValue.Size = new System.Drawing.Size(204, 22);
 			this.m_ctxStrCopyValue.Text = "Copy &Value(s)";
 			this.m_ctxStrCopyValue.Click += new System.EventHandler(this.OnCtxStrCopyValue);
 			// 
 			// m_ctxStrSep0
 			// 
 			this.m_ctxStrSep0.Name = "m_ctxStrSep0";
-			this.m_ctxStrSep0.Size = new System.Drawing.Size(147, 6);
+			this.m_ctxStrSep0.Size = new System.Drawing.Size(201, 6);
 			// 
 			// m_ctxStrCopyItem
 			// 
 			this.m_ctxStrCopyItem.Image = global::KeePass.Properties.Resources.B16x16_EditCopy;
 			this.m_ctxStrCopyItem.Name = "m_ctxStrCopyItem";
-			this.m_ctxStrCopyItem.Size = new System.Drawing.Size(150, 22);
+			this.m_ctxStrCopyItem.Size = new System.Drawing.Size(204, 22);
 			this.m_ctxStrCopyItem.Text = "&Copy Item(s)";
 			this.m_ctxStrCopyItem.Click += new System.EventHandler(this.OnCtxStrCopyItem);
 			// 
@@ -751,26 +768,26 @@
 			// 
 			this.m_ctxStrPasteItem.Image = global::KeePass.Properties.Resources.B16x16_EditPaste;
 			this.m_ctxStrPasteItem.Name = "m_ctxStrPasteItem";
-			this.m_ctxStrPasteItem.Size = new System.Drawing.Size(150, 22);
+			this.m_ctxStrPasteItem.Size = new System.Drawing.Size(204, 22);
 			this.m_ctxStrPasteItem.Text = "&Paste Item(s)";
 			this.m_ctxStrPasteItem.Click += new System.EventHandler(this.OnCtxStrPasteItem);
 			// 
 			// m_ctxStrSep1
 			// 
 			this.m_ctxStrSep1.Name = "m_ctxStrSep1";
-			this.m_ctxStrSep1.Size = new System.Drawing.Size(147, 6);
+			this.m_ctxStrSep1.Size = new System.Drawing.Size(201, 6);
 			// 
 			// m_ctxStrSelectAll
 			// 
 			this.m_ctxStrSelectAll.Name = "m_ctxStrSelectAll";
-			this.m_ctxStrSelectAll.Size = new System.Drawing.Size(150, 22);
+			this.m_ctxStrSelectAll.Size = new System.Drawing.Size(204, 22);
 			this.m_ctxStrSelectAll.Text = "&Select All";
 			this.m_ctxStrSelectAll.Click += new System.EventHandler(this.OnCtxStrSelectAll);
 			// 
 			// m_ctxStrSep2
 			// 
 			this.m_ctxStrSep2.Name = "m_ctxStrSep2";
-			this.m_ctxStrSep2.Size = new System.Drawing.Size(147, 6);
+			this.m_ctxStrSep2.Size = new System.Drawing.Size(201, 6);
 			// 
 			// m_ctxStrMoveTo
 			// 
@@ -781,7 +798,7 @@
             this.m_ctxStrMoveToUrl,
             this.m_ctxStrMoveToNotes});
 			this.m_ctxStrMoveTo.Name = "m_ctxStrMoveTo";
-			this.m_ctxStrMoveTo.Size = new System.Drawing.Size(150, 22);
+			this.m_ctxStrMoveTo.Size = new System.Drawing.Size(204, 22);
 			this.m_ctxStrMoveTo.Text = "&Move To";
 			// 
 			// m_ctxStrMoveToTitle
@@ -818,6 +835,19 @@
 			this.m_ctxStrMoveToNotes.Size = new System.Drawing.Size(132, 22);
 			this.m_ctxStrMoveToNotes.Text = "&Notes";
 			this.m_ctxStrMoveToNotes.Click += new System.EventHandler(this.OnCtxStrMoveToNotes);
+			// 
+			// m_ctxStrSep3
+			// 
+			this.m_ctxStrSep3.Name = "m_ctxStrSep3";
+			this.m_ctxStrSep3.Size = new System.Drawing.Size(201, 6);
+			// 
+			// m_ctxStrOtpGen
+			// 
+			this.m_ctxStrOtpGen.Image = global::KeePass.Properties.Resources.B16x16_KGPG_Gen;
+			this.m_ctxStrOtpGen.Name = "m_ctxStrOtpGen";
+			this.m_ctxStrOtpGen.Size = new System.Drawing.Size(204, 22);
+			this.m_ctxStrOtpGen.Text = "&OTP Generator Settings...";
+			this.m_ctxStrOtpGen.Click += new System.EventHandler(this.OnCtxStrOtpGen);
 			// 
 			// m_tabProperties
 			// 
@@ -917,7 +947,6 @@
 			this.m_btnPickFgColor.Size = new System.Drawing.Size(48, 23);
 			this.m_btnPickFgColor.TabIndex = 1;
 			this.m_btnPickFgColor.UseVisualStyleBackColor = true;
-			this.m_btnPickFgColor.Click += new System.EventHandler(this.OnPickForegroundColor);
 			// 
 			// m_cbCustomForegroundColor
 			// 
@@ -974,7 +1003,6 @@
 			this.m_btnPickBgColor.Size = new System.Drawing.Size(48, 23);
 			this.m_btnPickBgColor.TabIndex = 3;
 			this.m_btnPickBgColor.UseVisualStyleBackColor = true;
-			this.m_btnPickBgColor.Click += new System.EventHandler(this.OnPickBackgroundColor);
 			// 
 			// m_cmbOverrideUrl
 			// 
@@ -1242,7 +1270,11 @@
 			// 
 			// m_tabHistory
 			// 
-			this.m_tabHistory.Controls.Add(this.m_lblPrev);
+			this.m_tabHistory.Controls.Add(this.m_btnHistoryMore);
+			this.m_tabHistory.Controls.Add(this.m_btnHistoryCompare);
+			this.m_tabHistory.Controls.Add(this.m_lblPasswordModifiedData);
+			this.m_tabHistory.Controls.Add(this.m_lblPasswordModified);
+			this.m_tabHistory.Controls.Add(this.m_lblVersions);
 			this.m_tabHistory.Controls.Add(this.m_lblModifiedData);
 			this.m_tabHistory.Controls.Add(this.m_lblModified);
 			this.m_tabHistory.Controls.Add(this.m_lblCreatedData);
@@ -1258,19 +1290,57 @@
 			this.m_tabHistory.Text = "History";
 			this.m_tabHistory.UseVisualStyleBackColor = true;
 			// 
-			// m_lblPrev
+			// m_btnHistoryMore
 			// 
-			this.m_lblPrev.AutoSize = true;
-			this.m_lblPrev.Location = new System.Drawing.Point(6, 57);
-			this.m_lblPrev.Name = "m_lblPrev";
-			this.m_lblPrev.Size = new System.Drawing.Size(93, 13);
-			this.m_lblPrev.TabIndex = 4;
-			this.m_lblPrev.Text = "&Previous versions:";
+			this.m_btnHistoryMore.Location = new System.Drawing.Point(251, 307);
+			this.m_btnHistoryMore.Name = "m_btnHistoryMore";
+			this.m_btnHistoryMore.Size = new System.Drawing.Size(75, 23);
+			this.m_btnHistoryMore.TabIndex = 11;
+			this.m_btnHistoryMore.Text = "&More";
+			this.m_btnHistoryMore.UseVisualStyleBackColor = true;
+			this.m_btnHistoryMore.Click += new System.EventHandler(this.OnBtnHistoryMore);
+			// 
+			// m_btnHistoryCompare
+			// 
+			this.m_btnHistoryCompare.Location = new System.Drawing.Point(89, 307);
+			this.m_btnHistoryCompare.Name = "m_btnHistoryCompare";
+			this.m_btnHistoryCompare.Size = new System.Drawing.Size(75, 23);
+			this.m_btnHistoryCompare.TabIndex = 9;
+			this.m_btnHistoryCompare.Text = "&Compare";
+			this.m_btnHistoryCompare.UseVisualStyleBackColor = true;
+			this.m_btnHistoryCompare.Click += new System.EventHandler(this.OnBtnHistoryCompare);
+			// 
+			// m_lblPasswordModifiedData
+			// 
+			this.m_lblPasswordModifiedData.AutoSize = true;
+			this.m_lblPasswordModifiedData.Location = new System.Drawing.Point(110, 57);
+			this.m_lblPasswordModifiedData.Name = "m_lblPasswordModifiedData";
+			this.m_lblPasswordModifiedData.Size = new System.Drawing.Size(19, 13);
+			this.m_lblPasswordModifiedData.TabIndex = 5;
+			this.m_lblPasswordModifiedData.Text = "<>";
+			// 
+			// m_lblPasswordModified
+			// 
+			this.m_lblPasswordModified.AutoSize = true;
+			this.m_lblPasswordModified.Location = new System.Drawing.Point(6, 57);
+			this.m_lblPasswordModified.Name = "m_lblPasswordModified";
+			this.m_lblPasswordModified.Size = new System.Drawing.Size(98, 13);
+			this.m_lblPasswordModified.TabIndex = 4;
+			this.m_lblPasswordModified.Text = "Password modified:";
+			// 
+			// m_lblVersions
+			// 
+			this.m_lblVersions.AutoSize = true;
+			this.m_lblVersions.Location = new System.Drawing.Point(6, 79);
+			this.m_lblVersions.Name = "m_lblVersions";
+			this.m_lblVersions.Size = new System.Drawing.Size(50, 13);
+			this.m_lblVersions.TabIndex = 6;
+			this.m_lblVersions.Text = "V&ersions:";
 			// 
 			// m_lblModifiedData
 			// 
 			this.m_lblModifiedData.AutoSize = true;
-			this.m_lblModifiedData.Location = new System.Drawing.Point(62, 35);
+			this.m_lblModifiedData.Location = new System.Drawing.Point(110, 35);
 			this.m_lblModifiedData.Name = "m_lblModifiedData";
 			this.m_lblModifiedData.Size = new System.Drawing.Size(19, 13);
 			this.m_lblModifiedData.TabIndex = 3;
@@ -1288,7 +1358,7 @@
 			// m_lblCreatedData
 			// 
 			this.m_lblCreatedData.AutoSize = true;
-			this.m_lblCreatedData.Location = new System.Drawing.Point(62, 13);
+			this.m_lblCreatedData.Location = new System.Drawing.Point(110, 13);
 			this.m_lblCreatedData.Name = "m_lblCreatedData";
 			this.m_lblCreatedData.Size = new System.Drawing.Size(19, 13);
 			this.m_lblCreatedData.TabIndex = 1;
@@ -1305,10 +1375,10 @@
 			// 
 			// m_btnHistoryDelete
 			// 
-			this.m_btnHistoryDelete.Location = new System.Drawing.Point(89, 307);
+			this.m_btnHistoryDelete.Location = new System.Drawing.Point(170, 307);
 			this.m_btnHistoryDelete.Name = "m_btnHistoryDelete";
 			this.m_btnHistoryDelete.Size = new System.Drawing.Size(75, 23);
-			this.m_btnHistoryDelete.TabIndex = 7;
+			this.m_btnHistoryDelete.TabIndex = 10;
 			this.m_btnHistoryDelete.Text = "&Delete";
 			this.m_btnHistoryDelete.UseVisualStyleBackColor = true;
 			this.m_btnHistoryDelete.Click += new System.EventHandler(this.OnBtnHistoryDelete);
@@ -1318,7 +1388,7 @@
 			this.m_btnHistoryView.Location = new System.Drawing.Point(8, 307);
 			this.m_btnHistoryView.Name = "m_btnHistoryView";
 			this.m_btnHistoryView.Size = new System.Drawing.Size(75, 23);
-			this.m_btnHistoryView.TabIndex = 6;
+			this.m_btnHistoryView.TabIndex = 8;
 			this.m_btnHistoryView.Text = "&View";
 			this.m_btnHistoryView.TextImageRelation = System.Windows.Forms.TextImageRelation.ImageBeforeText;
 			this.m_btnHistoryView.UseVisualStyleBackColor = true;
@@ -1329,25 +1399,50 @@
 			this.m_btnHistoryRestore.Location = new System.Drawing.Point(382, 307);
 			this.m_btnHistoryRestore.Name = "m_btnHistoryRestore";
 			this.m_btnHistoryRestore.Size = new System.Drawing.Size(75, 23);
-			this.m_btnHistoryRestore.TabIndex = 8;
+			this.m_btnHistoryRestore.TabIndex = 12;
 			this.m_btnHistoryRestore.Text = "&Restore";
 			this.m_btnHistoryRestore.UseVisualStyleBackColor = true;
 			this.m_btnHistoryRestore.Click += new System.EventHandler(this.OnBtnHistoryRestore);
 			// 
 			// m_lvHistory
 			// 
+			this.m_lvHistory.ContextMenuStrip = this.m_ctxHst;
 			this.m_lvHistory.FullRowSelect = true;
 			this.m_lvHistory.HeaderStyle = System.Windows.Forms.ColumnHeaderStyle.Nonclickable;
 			this.m_lvHistory.HideSelection = false;
-			this.m_lvHistory.Location = new System.Drawing.Point(9, 73);
+			this.m_lvHistory.Location = new System.Drawing.Point(9, 95);
 			this.m_lvHistory.Name = "m_lvHistory";
 			this.m_lvHistory.ShowItemToolTips = true;
-			this.m_lvHistory.Size = new System.Drawing.Size(447, 228);
-			this.m_lvHistory.TabIndex = 5;
+			this.m_lvHistory.Size = new System.Drawing.Size(447, 206);
+			this.m_lvHistory.TabIndex = 7;
 			this.m_lvHistory.UseCompatibleStateImageBehavior = false;
 			this.m_lvHistory.View = System.Windows.Forms.View.Details;
 			this.m_lvHistory.ItemActivate += new System.EventHandler(this.OnHistoryItemActivate);
 			this.m_lvHistory.SelectedIndexChanged += new System.EventHandler(this.OnHistorySelectedIndexChanged);
+			// 
+			// m_ctxHst
+			// 
+			this.m_ctxHst.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
+            this.m_ctxHstSelectAll,
+            this.m_ctxHstDeleteAll});
+			this.m_ctxHst.Name = "m_ctxHst";
+			this.m_ctxHst.Size = new System.Drawing.Size(207, 70);
+			// 
+			// m_ctxHstSelectAll
+			// 
+			this.m_ctxHstSelectAll.Image = global::KeePass.Properties.Resources.B16x16_Edit;
+			this.m_ctxHstSelectAll.Name = "m_ctxHstSelectAll";
+			this.m_ctxHstSelectAll.Size = new System.Drawing.Size(206, 22);
+			this.m_ctxHstSelectAll.Text = "&Select All Historic Entries";
+			this.m_ctxHstSelectAll.Click += new System.EventHandler(this.OnCtxHstSelectAll);
+			// 
+			// m_ctxHstDeleteAll
+			// 
+			this.m_ctxHstDeleteAll.Image = global::KeePass.Properties.Resources.B16x16_EditShred;
+			this.m_ctxHstDeleteAll.Name = "m_ctxHstDeleteAll";
+			this.m_ctxHstDeleteAll.Size = new System.Drawing.Size(206, 22);
+			this.m_ctxHstDeleteAll.Text = "&Delete All Historic Entries";
+			this.m_ctxHstDeleteAll.Click += new System.EventHandler(this.OnCtxHstDeleteAll);
 			// 
 			// m_btnTools
 			// 
@@ -1374,13 +1469,17 @@
 			this.m_ctxTools.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
             this.m_ctxToolsHelp,
             this.m_ctxToolsSep0,
+            this.m_ctxToolsCopyInitialPassword,
+            this.m_ctxToolsSep1,
             this.m_ctxToolsUrlHelp,
             this.m_ctxToolsUrlSelApp,
             this.m_ctxToolsUrlSelDoc,
-            this.m_ctxToolsSep1,
-            this.m_ctxToolsFieldRefs});
+            this.m_ctxToolsSep2,
+            this.m_ctxToolsFieldRefs,
+            this.m_ctxToolsSep3,
+            this.m_ctxToolsOtpGen});
 			this.m_ctxTools.Name = "m_ctxTools";
-			this.m_ctxTools.Size = new System.Drawing.Size(234, 126);
+			this.m_ctxTools.Size = new System.Drawing.Size(234, 182);
 			// 
 			// m_ctxToolsHelp
 			// 
@@ -1394,6 +1493,19 @@
 			// 
 			this.m_ctxToolsSep0.Name = "m_ctxToolsSep0";
 			this.m_ctxToolsSep0.Size = new System.Drawing.Size(230, 6);
+			// 
+			// m_ctxToolsCopyInitialPassword
+			// 
+			this.m_ctxToolsCopyInitialPassword.Image = global::KeePass.Properties.Resources.B16x16_KGPG_Info;
+			this.m_ctxToolsCopyInitialPassword.Name = "m_ctxToolsCopyInitialPassword";
+			this.m_ctxToolsCopyInitialPassword.Size = new System.Drawing.Size(233, 22);
+			this.m_ctxToolsCopyInitialPassword.Text = "Copy Initial &Password";
+			this.m_ctxToolsCopyInitialPassword.Click += new System.EventHandler(this.OnCtxToolsCopyInitialPassword);
+			// 
+			// m_ctxToolsSep1
+			// 
+			this.m_ctxToolsSep1.Name = "m_ctxToolsSep1";
+			this.m_ctxToolsSep1.Size = new System.Drawing.Size(230, 6);
 			// 
 			// m_ctxToolsUrlHelp
 			// 
@@ -1419,10 +1531,10 @@
 			this.m_ctxToolsUrlSelDoc.Text = "URL Field: Select &Document...";
 			this.m_ctxToolsUrlSelDoc.Click += new System.EventHandler(this.OnCtxUrlSelDoc);
 			// 
-			// m_ctxToolsSep1
+			// m_ctxToolsSep2
 			// 
-			this.m_ctxToolsSep1.Name = "m_ctxToolsSep1";
-			this.m_ctxToolsSep1.Size = new System.Drawing.Size(230, 6);
+			this.m_ctxToolsSep2.Name = "m_ctxToolsSep2";
+			this.m_ctxToolsSep2.Size = new System.Drawing.Size(230, 6);
 			// 
 			// m_ctxToolsFieldRefs
 			// 
@@ -1447,7 +1559,7 @@
 			// 
 			this.m_ctxToolsFieldRefsInUserName.Name = "m_ctxToolsFieldRefsInUserName";
 			this.m_ctxToolsFieldRefsInUserName.Size = new System.Drawing.Size(173, 22);
-			this.m_ctxToolsFieldRefsInUserName.Text = "In User &Name Field";
+			this.m_ctxToolsFieldRefsInUserName.Text = "In &User Name Field";
 			this.m_ctxToolsFieldRefsInUserName.Click += new System.EventHandler(this.OnFieldRefInUserName);
 			// 
 			// m_ctxToolsFieldRefsInPassword
@@ -1461,15 +1573,28 @@
 			// 
 			this.m_ctxToolsFieldRefsInUrl.Name = "m_ctxToolsFieldRefsInUrl";
 			this.m_ctxToolsFieldRefsInUrl.Size = new System.Drawing.Size(173, 22);
-			this.m_ctxToolsFieldRefsInUrl.Text = "In &URL Field";
+			this.m_ctxToolsFieldRefsInUrl.Text = "In UR&L Field";
 			this.m_ctxToolsFieldRefsInUrl.Click += new System.EventHandler(this.OnFieldRefInUrl);
 			// 
 			// m_ctxToolsFieldRefsInNotes
 			// 
 			this.m_ctxToolsFieldRefsInNotes.Name = "m_ctxToolsFieldRefsInNotes";
 			this.m_ctxToolsFieldRefsInNotes.Size = new System.Drawing.Size(173, 22);
-			this.m_ctxToolsFieldRefsInNotes.Text = "In N&otes Field";
+			this.m_ctxToolsFieldRefsInNotes.Text = "In &Notes Field";
 			this.m_ctxToolsFieldRefsInNotes.Click += new System.EventHandler(this.OnFieldRefInNotes);
+			// 
+			// m_ctxToolsSep3
+			// 
+			this.m_ctxToolsSep3.Name = "m_ctxToolsSep3";
+			this.m_ctxToolsSep3.Size = new System.Drawing.Size(230, 6);
+			// 
+			// m_ctxToolsOtpGen
+			// 
+			this.m_ctxToolsOtpGen.Image = global::KeePass.Properties.Resources.B16x16_KGPG_Gen;
+			this.m_ctxToolsOtpGen.Name = "m_ctxToolsOtpGen";
+			this.m_ctxToolsOtpGen.Size = new System.Drawing.Size(233, 22);
+			this.m_ctxToolsOtpGen.Text = "&OTP Generator Settings...";
+			this.m_ctxToolsOtpGen.Click += new System.EventHandler(this.OnCtxToolsOtpGen);
 			// 
 			// m_ctxBinAttach
 			// 
@@ -1539,6 +1664,7 @@
 			this.m_ctxAutoType.ResumeLayout(false);
 			this.m_tabHistory.ResumeLayout(false);
 			this.m_tabHistory.PerformLayout();
+			this.m_ctxHst.ResumeLayout(false);
 			((System.ComponentModel.ISupportInitialize)(this.m_bannerImage)).EndInit();
 			this.m_ctxTools.ResumeLayout(false);
 			this.m_ctxBinAttach.ResumeLayout(false);
@@ -1621,7 +1747,7 @@
 		private System.Windows.Forms.Button m_btnAutoTypeEditDefault;
 		private System.Windows.Forms.Button m_btnStrMore;
 		private System.Windows.Forms.TabPage m_tabProperties;
-		private System.Windows.Forms.Button m_btnPickBgColor;
+		private KeePass.UI.ColorButtonEx m_btnPickBgColor;
 		private System.Windows.Forms.CheckBox m_cbCustomBackgroundColor;
 		private System.Windows.Forms.Label m_lblOverrideUrl;
 		private System.Windows.Forms.LinkLabel m_linkAutoTypeObfuscation;
@@ -1642,7 +1768,7 @@
 		private System.Windows.Forms.ToolStripMenuItem m_ctxToolsFieldRefsInPassword;
 		private System.Windows.Forms.ToolStripMenuItem m_ctxToolsFieldRefsInUrl;
 		private System.Windows.Forms.ToolStripMenuItem m_ctxToolsFieldRefsInNotes;
-		private System.Windows.Forms.Button m_btnPickFgColor;
+		private KeePass.UI.ColorButtonEx m_btnPickFgColor;
 		private System.Windows.Forms.CheckBox m_cbCustomForegroundColor;
 		private System.Windows.Forms.TextBox m_tbTags;
 		private System.Windows.Forms.Label m_lblTags;
@@ -1660,7 +1786,7 @@
 		private System.Windows.Forms.Label m_lblModified;
 		private System.Windows.Forms.Label m_lblCreatedData;
 		private System.Windows.Forms.Label m_lblCreated;
-		private System.Windows.Forms.Label m_lblPrev;
+		private System.Windows.Forms.Label m_lblVersions;
 		private System.Windows.Forms.LinkLabel m_linkTagsInh;
 		private System.Windows.Forms.Button m_btnTags;
 		private System.Windows.Forms.CheckBox m_cbQualityCheck;
@@ -1687,5 +1813,18 @@
 		private System.Windows.Forms.ToolStripSeparator m_ctxStrSep2;
 		private System.Windows.Forms.ToolStripSeparator m_ctxAutoTypeSep1;
 		private System.Windows.Forms.ToolStripMenuItem m_ctxAutoTypeSelectAll;
+		private System.Windows.Forms.ToolStripSeparator m_ctxStrSep3;
+		private System.Windows.Forms.ToolStripMenuItem m_ctxStrOtpGen;
+		private System.Windows.Forms.ToolStripSeparator m_ctxToolsSep2;
+		private System.Windows.Forms.ToolStripMenuItem m_ctxToolsOtpGen;
+		private System.Windows.Forms.Label m_lblPasswordModified;
+		private System.Windows.Forms.Label m_lblPasswordModifiedData;
+		private System.Windows.Forms.ToolStripMenuItem m_ctxToolsCopyInitialPassword;
+		private System.Windows.Forms.ToolStripSeparator m_ctxToolsSep3;
+		private System.Windows.Forms.Button m_btnHistoryCompare;
+		private System.Windows.Forms.Button m_btnHistoryMore;
+		private KeePass.UI.CustomContextMenuStripEx m_ctxHst;
+		private System.Windows.Forms.ToolStripMenuItem m_ctxHstSelectAll;
+		private System.Windows.Forms.ToolStripMenuItem m_ctxHstDeleteAll;
 	}
 }

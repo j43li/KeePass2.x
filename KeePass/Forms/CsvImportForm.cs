@@ -1,6 +1,6 @@
 ﻿/*
   KeePass Password Safe - The Open-Source Password Manager
-  Copyright (C) 2003-2022 Dominik Reichl <dominik.reichl@t-online.de>
+  Copyright (C) 2003-2024 Dominik Reichl <dominik.reichl@t-online.de>
 
   This program is free software; you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -164,8 +164,8 @@ namespace KeePass.Forms
 
 			m_cmbFieldFormat.Text = string.Empty;
 
-			UIUtil.AccSetName(m_btnFieldMoveUp, KPRes.MoveUp);
-			UIUtil.AccSetName(m_btnFieldMoveDown, KPRes.MoveDown);
+			AccessibilityEx.SetName(m_btnFieldMoveUp, KPRes.MoveUp);
+			AccessibilityEx.SetName(m_btnFieldMoveDown, KPRes.MoveDown);
 
 			m_bInitializing = false;
 
@@ -238,7 +238,7 @@ namespace KeePass.Forms
 					};
 				else if(t == CsvFieldType.Group)
 					vItems = new string[] { string.Empty, ".", "/", "\\" };
-				else vItems = new string[0];
+				else vItems = MemUtil.EmptyArray<string>();
 
 				foreach(string strPre in vItems)
 					m_cmbFieldFormat.Items.Add(strPre);
@@ -261,6 +261,8 @@ namespace KeePass.Forms
 		private string GetDecodedText()
 		{
 			StrEncodingInfo sei = StrUtil.GetEncoding(m_cmbEnc.Text);
+			if(sei == null) { Debug.Assert(false); return string.Empty; }
+
 			try
 			{
 				string str = (sei.Encoding.GetString(m_pbData, (int)m_uStartOffset,
@@ -449,7 +451,7 @@ namespace KeePass.Forms
 		{
 			CsvFieldType t = GetCsvFieldType();
 
-			string strUrl = null;
+			string strUrl;
 			if(IsTimeField(t))
 				strUrl = "https://msdn.microsoft.com/en-us/library/8kb3ddd4.aspx";
 			// else if(t == CsvFieldType.Group)

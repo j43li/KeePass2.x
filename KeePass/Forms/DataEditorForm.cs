@@ -1,6 +1,6 @@
 ﻿/*
   KeePass Password Safe - The Open-Source Password Manager
-  Copyright (C) 2003-2022 Dominik Reichl <dominik.reichl@t-online.de>
+  Copyright (C) 2003-2024 Dominik Reichl <dominik.reichl@t-online.de>
 
   This program is free software; you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -50,13 +50,13 @@ namespace KeePass.Forms
 		private bool m_bURtfWithHighChar = false;
 
 		private uint m_uBlockEvents = 0;
-		private Stack<KeyValuePair<int, int>> m_lSelections =
+		private readonly Stack<KeyValuePair<int, int>> m_stSelections =
 			new Stack<KeyValuePair<int, int>>();
 		private BinaryDataClass m_bdc = BinaryDataClass.Unknown;
 		private bool m_bNewLinesWin = true;
 
 		private string m_strInitialFormRect = string.Empty;
-		private RichTextBoxContextMenu m_ctxText = new RichTextBoxContextMenu();
+		private readonly RichTextBoxContextMenu m_ctxText = new RichTextBoxContextMenu();
 
 		/// <summary>
 		/// Get the edited, new data. This property is non-<c>null</c> only
@@ -282,13 +282,13 @@ namespace KeePass.Forms
 		{
 			if(bSelect)
 			{
-				m_lSelections.Push(new KeyValuePair<int, int>(m_rtbText.SelectionStart,
-					m_rtbText.SelectionLength));
+				m_stSelections.Push(new KeyValuePair<int, int>(
+					m_rtbText.SelectionStart, m_rtbText.SelectionLength));
 				m_rtbText.SelectAll();
 			}
 			else
 			{
-				KeyValuePair<int, int> kvp = m_lSelections.Pop();
+				KeyValuePair<int, int> kvp = m_stSelections.Pop();
 				m_rtbText.Select(kvp.Key, kvp.Value);
 			}
 		}
@@ -405,21 +405,14 @@ namespace KeePass.Forms
 			UpdateUIState(false, false);
 		}
 
-		private static bool ShowColorDialog(Color clrCurrent, out Color clrSelected)
-		{
-			Color? clrNew = UIUtil.ShowColorDialog(clrCurrent);
-			clrSelected = clrNew.GetValueOrDefault(clrCurrent);
-			return clrNew.HasValue;
-		}
-
 		private void OnColorForegroundClicked(object sender, EventArgs e)
 		{
 			if((m_uBlockEvents > 0) || (m_bdc != BinaryDataClass.RichText)) return;
 
-			Color clr;
-			if(ShowColorDialog(m_rtbText.SelectionColor, out clr))
+			Color? oclr = UIUtil.ShowColorDialog(m_rtbText.SelectionColor);
+			if(oclr.HasValue)
 			{
-				m_rtbText.SelectionColor = clr;
+				m_rtbText.SelectionColor = oclr.Value;
 				UpdateUIState(true, true);
 			}
 		}
@@ -428,10 +421,10 @@ namespace KeePass.Forms
 		{
 			if((m_uBlockEvents > 0) || (m_bdc != BinaryDataClass.RichText)) return;
 
-			Color clr;
-			if(ShowColorDialog(m_rtbText.SelectionBackColor, out clr))
+			Color? oclr = UIUtil.ShowColorDialog(m_rtbText.SelectionBackColor);
+			if(oclr.HasValue)
 			{
-				m_rtbText.SelectionBackColor = clr;
+				m_rtbText.SelectionBackColor = oclr.Value;
 				UpdateUIState(true, true);
 			}
 		}
@@ -585,8 +578,7 @@ namespace KeePass.Forms
 
 			if(dlg.ShowDialog() == DialogResult.OK)
 			{
-				Program.Config.UI.DataEditorFont = new AceFont(dlg.Font);
-				Program.Config.UI.DataEditorFont.OverrideUIDefault = true;
+				Program.Config.UI.DataEditorFont = new AceFont(dlg.Font, true);
 
 				if(m_bdc == BinaryDataClass.Text)
 				{

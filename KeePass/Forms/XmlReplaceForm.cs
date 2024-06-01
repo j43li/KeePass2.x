@@ -1,6 +1,6 @@
 ﻿/*
   KeePass Password Safe - The Open-Source Password Manager
-  Copyright (C) 2003-2022 Dominik Reichl <dominik.reichl@t-online.de>
+  Copyright (C) 2003-2024 Dominik Reichl <dominik.reichl@t-online.de>
 
   This program is free software; you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -69,7 +69,7 @@ namespace KeePass.Forms
 				DpiUtil.ScaleIntX(16), DpiUtil.ScaleIntY(16));
 			m_picWarning.Image = m_imgWarning;
 
-			UIUtil.AccSetName(m_picWarning, KPRes.Warning);
+			AccessibilityEx.SetName(m_picWarning, KPRes.Warning);
 
 			FontUtil.AssignDefaultBold(m_rbRemove);
 			FontUtil.AssignDefaultBold(m_rbReplace);

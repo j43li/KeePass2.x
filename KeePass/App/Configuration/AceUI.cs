@@ -1,6 +1,6 @@
 /*
   KeePass Password Safe - The Open-Source Password Manager
-  Copyright (C) 2003-2022 Dominik Reichl <dominik.reichl@t-online.de>
+  Copyright (C) 2003-2024 Dominik Reichl <dominik.reichl@t-online.de>
 
   This program is free software; you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -22,9 +22,13 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
 using System.Text;
 
+using KeePass.Resources;
 using KeePass.UI;
+
+using KeePassLib.Utility;
 
 namespace KeePass.App.Configuration
 {
@@ -69,7 +73,8 @@ namespace KeePass.App.Configuration
 		HideNewDbInfoDialogs = 0x40000,
 		HideAutoTypeObfInfo = 0x80000,
 		NoQuickSearchClear = 0x100000,
-		SecureDesktopIme = 0x200000
+		SecureDesktopIme = 0x200000,
+		AdjustWeakKdfParameters = 0x400000
 	}
 
 	[Flags]
@@ -135,6 +140,8 @@ namespace KeePass.App.Configuration
 			}
 		}
 
+		// internal const float PasswordFontSizeMaximum = 12.0f; // Points
+
 		private AceFont m_fontPasswords = new AceFont(true);
 		public AceFont PasswordFont
 		{
@@ -154,20 +161,15 @@ namespace KeePass.App.Configuration
 			set { m_bForceSysFont = value; }
 		}
 
-		private BannerStyle m_bannerStyle = BannerStyle.WinVistaBlack;
+		private BannerStyle m_bannerStyle = BannerStyle.Dark;
 		public BannerStyle BannerStyle
 		{
 			get { return m_bannerStyle; }
 			set { m_bannerStyle = value; }
 		}
 
-		private bool m_bShowImportStatusDlg = false;
 		[DefaultValue(false)]
-		public bool ShowImportStatusDialog
-		{
-			get { return m_bShowImportStatusDlg; }
-			set { m_bShowImportStatusDlg = value; }
-		}
+		public bool ShowImportStatusDialog { get; set; }
 
 		private bool m_bShowRecycleDlg = true;
 		[DefaultValue(true)]
@@ -221,21 +223,11 @@ namespace KeePass.App.Configuration
 			}
 		}
 
-		private bool m_bTreeViewShowLines = false;
 		[DefaultValue(false)]
-		public bool TreeViewShowLines
-		{
-			get { return m_bTreeViewShowLines; }
-			set { m_bTreeViewShowLines = value; }
-		}
+		public bool TreeViewShowLines { get; set; }
 
-		private bool m_bOptScreenReader = false;
 		[DefaultValue(false)]
-		public bool OptimizeForScreenReader
-		{
-			get { return m_bOptScreenReader; }
-			set { m_bOptScreenReader = value; }
-		}
+		public bool OptimizeForScreenReader { get; set; }
 
 		private string m_strDataViewerRect = string.Empty;
 		[DefaultValue("")]
@@ -352,13 +344,8 @@ namespace KeePass.App.Configuration
 		//	set { m_bEditCancelConfirmation = value; }
 		// }
 
-		private bool m_bAdvATCmds = false;
 		[DefaultValue(false)]
-		public bool ShowAdvAutoTypeCommands
-		{
-			get { return m_bAdvATCmds; }
-			set { m_bAdvATCmds = value; }
-		}
+		public bool ShowAdvAutoTypeCommands { get; set; }
 
 		private bool m_bSecDeskSound = true;
 		[DefaultValue(true)]
@@ -375,21 +362,11 @@ namespace KeePass.App.Configuration
 		{
 		}
 
-		private bool m_bRememberHidePwsMain = true;
-		[DefaultValue(true)]
-		public bool RememberHidingPasswordsMain
-		{
-			get { return m_bRememberHidePwsMain; }
-			set { m_bRememberHidePwsMain = value; }
-		}
-
-		private bool m_bSepHiding = false;
 		[DefaultValue(false)]
-		public bool SeparateHidingSettings
-		{
-			get { return m_bSepHiding; }
-			set { m_bSepHiding = value; }
-		}
+		public bool RememberHidingPasswordsMain { get; set; }
+
+		[DefaultValue(false)]
+		public bool SeparateHidingSettings { get; set; }
 
 		private bool m_bHideInEntryDialog = true;
 		[DefaultValue(true)]
@@ -399,13 +376,8 @@ namespace KeePass.App.Configuration
 			set { m_bHideInEntryDialog = value; }
 		}
 
-		private bool m_bUnhideBtnAlsoUnhidesSec = false;
 		[DefaultValue(false)]
-		public bool UnhideButtonAlsoUnhidesSource
-		{
-			get { return m_bUnhideBtnAlsoUnhidesSec; }
-			set { m_bUnhideBtnAlsoUnhidesSec = value; }
-		}
+		public bool UnhideButtonAlsoUnhidesSource { get; set; }
 	}
 
 	public sealed class AceFont
@@ -439,11 +411,12 @@ namespace KeePass.App.Configuration
 			set { m_gu = value; m_bCacheValid = false; }
 		}
 
-		private FontStyle m_fStyle = FontStyle.Regular;
+		private FontStyle m_fs = FontStyle.Regular;
+		[DefaultValue(FontStyle.Regular)]
 		public FontStyle Style
 		{
-			get { return m_fStyle; }
-			set { m_fStyle = value; m_bCacheValid = false; }
+			get { return m_fs; }
+			set { m_fs = value; m_bCacheValid = false; }
 		}
 
 		private bool m_bOverrideUIDefault = false;
@@ -457,14 +430,20 @@ namespace KeePass.App.Configuration
 		{
 		}
 
-		public AceFont(Font f)
+		public AceFont(Font f) : this(f, false)
+		{
+		}
+
+		internal AceFont(Font f, bool bOverrideUIDefault)
 		{
 			if(f == null) throw new ArgumentNullException("f");
 
 			this.Family = f.FontFamily.Name;
 			m_fSize = f.Size;
-			m_fStyle = f.Style;
 			m_gu = f.Unit;
+			m_fs = f.Style;
+
+			m_bOverrideUIDefault = bOverrideUIDefault;
 		}
 
 		public AceFont(bool bMonospace)
@@ -472,13 +451,102 @@ namespace KeePass.App.Configuration
 			if(bMonospace) m_strFamily = "Courier New";
 		}
 
+		internal AceFont CloneDeep()
+		{
+			return (AceFont)MemberwiseClone();
+		}
+
+		public override string ToString()
+		{
+			StringBuilder sb = new StringBuilder();
+
+			if(string.IsNullOrEmpty(m_strFamily))
+			{
+				sb.Append('(');
+				sb.Append(KPRes.None);
+				sb.Append(')');
+			}
+			else sb.Append(m_strFamily);
+
+			sb.Append(", ");
+			sb.Append(Math.Round(m_fSize)); // 8.25, 9, 9.75, 11.25, 12, ...
+			sb.Append(' ');
+			sb.Append(GfxUtil.GraphicsUnitToString(m_gu));
+
+			string strStyle = FontUtil.FontStyleToString(m_fs);
+			if(!string.IsNullOrEmpty(strStyle))
+			{
+				sb.Append(", ");
+				sb.Append(strStyle);
+			}
+
+			return sb.ToString();
+		}
+
 		public Font ToFont()
 		{
 			if(m_bCacheValid) return m_fCached;
 
-			m_fCached = FontUtil.CreateFont(m_strFamily, m_fSize, m_fStyle, m_gu);
+			m_fCached = FontUtil.CreateFont(m_strFamily, m_fSize, m_fs, m_gu);
 			m_bCacheValid = true;
 			return m_fCached;
+		}
+
+		private static void AppendCss(StringBuilder sb, string strIndent,
+			string strProperty, params string[] vValueParts)
+		{
+			sb.Append(strIndent);
+			sb.Append(strProperty);
+			sb.Append(": ");
+
+			for(int i = 0; i < vValueParts.Length; ++i)
+				sb.Append(vValueParts[i]); // Without separator space
+
+			sb.AppendLine(";");
+		}
+
+		internal string ToCss(string strIndent, string strFamilyFallback,
+			bool bWithDefaults)
+		{
+			if(strIndent == null) { Debug.Assert(false); strIndent = string.Empty; }
+
+			StringBuilder sb = new StringBuilder();
+			NumberFormatInfo nfi = NumberFormatInfo.InvariantInfo;
+
+			string strFamily = string.Empty;
+			if(!string.IsNullOrEmpty(m_strFamily))
+				strFamily = "\"" + StrUtil.CssEscapeString(m_strFamily) + "\"";
+			else { Debug.Assert(false); }
+			if(!string.IsNullOrEmpty(strFamilyFallback))
+				strFamily += ((strFamily.Length != 0) ? ", " : string.Empty) +
+					strFamilyFallback;
+			if(strFamily.Length != 0)
+				AppendCss(sb, strIndent, "font-family", strFamily);
+
+			AppendCss(sb, strIndent, "font-size", m_fSize.ToString(nfi),
+				GfxUtil.GraphicsUnitToString(m_gu));
+
+			if((m_fs & FontStyle.Bold) != FontStyle.Regular)
+				AppendCss(sb, strIndent, "font-weight", "bold");
+			else if(bWithDefaults)
+				AppendCss(sb, strIndent, "font-weight", "normal");
+
+			if((m_fs & FontStyle.Italic) != FontStyle.Regular)
+				AppendCss(sb, strIndent, "font-style", "italic");
+			else if(bWithDefaults)
+				AppendCss(sb, strIndent, "font-style", "normal");
+
+			const FontStyle fsUS = FontStyle.Underline | FontStyle.Strikeout;
+			if((m_fs & fsUS) == fsUS)
+				AppendCss(sb, strIndent, "text-decoration", "underline line-through");
+			else if((m_fs & FontStyle.Underline) != FontStyle.Regular)
+				AppendCss(sb, strIndent, "text-decoration", "underline");
+			else if((m_fs & FontStyle.Strikeout) != FontStyle.Regular)
+				AppendCss(sb, strIndent, "text-decoration", "line-through");
+			else if(bWithDefaults)
+				AppendCss(sb, strIndent, "text-decoration", "none");
+
+			return sb.ToString();
 		}
 	}
 }

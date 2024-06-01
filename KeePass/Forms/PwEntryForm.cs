@@ -1,6 +1,6 @@
 /*
   KeePass Password Safe - The Open-Source Password Manager
-  Copyright (C) 2003-2022 Dominik Reichl <dominik.reichl@t-online.de>
+  Copyright (C) 2003-2024 Dominik Reichl <dominik.reichl@t-online.de>
 
   This program is free software; you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -30,6 +30,7 @@ using System.Windows.Forms;
 
 using KeePass.App;
 using KeePass.App.Configuration;
+using KeePass.DataExchange;
 using KeePass.Native;
 using KeePass.Resources;
 using KeePass.UI;
@@ -39,7 +40,6 @@ using KeePass.Util.Spr;
 
 using KeePassLib;
 using KeePassLib.Collections;
-using KeePassLib.Cryptography;
 using KeePassLib.Delegates;
 using KeePassLib.Security;
 using KeePassLib.Utility;
@@ -60,14 +60,12 @@ namespace KeePass.Forms
 		private ProtectedBinaryDictionary m_vBinaries = null;
 		private AutoTypeConfig m_atConfig = null;
 		private PwObjectList<PwEntry> m_vHistory = null;
-		private Color m_clrForeground = Color.Empty;
-		private Color m_clrBackground = Color.Empty;
 		private StringDictionaryEx m_sdCustomData = null;
 
 		private PwIcon m_pwEntryIcon = PwIcon.Key;
 		private PwUuid m_pwCustomIconID = PwUuid.Zero;
 		private ImageList m_ilIcons = null;
-		private List<PwUuid> m_lOrgCustomIconIDs = new List<PwUuid>();
+		private readonly List<PwUuid> m_lOrgCustomIconIDs = new List<PwUuid>();
 
 		private bool m_bTouchedOnce = false;
 
@@ -75,18 +73,15 @@ namespace KeePass.Forms
 		private bool m_bForceClosing = false;
 		private bool m_bUrlOverrideWarning = false;
 
-		private PwInputControlGroup m_icgPassword = new PwInputControlGroup();
+		private readonly PwInputControlGroup m_icgPassword = new PwInputControlGroup();
 		private PwGeneratorMenu m_pgmPassword = null;
-		private RichTextBoxContextMenu m_ctxNotes = new RichTextBoxContextMenu();
-		private ExpiryControlGroup m_cgExpiry = new ExpiryControlGroup();
-		private Image m_imgTools = null;
+		private readonly RichTextBoxContextMenu m_ctxNotes = new RichTextBoxContextMenu();
+		private readonly ExpiryControlGroup m_cgExpiry = new ExpiryControlGroup();
 		private Image m_imgStdExpire = null;
-		private Image m_imgColorFg = null;
-		private Image m_imgColorBg = null;
-		private List<Image> m_lOverrideUrlIcons = new List<Image>();
-
 		private CustomContextMenuStripEx m_ctxBinOpen = null;
 		private DynamicMenu m_dynBinOpen = null;
+		private readonly List<Image> m_lOverrideUrlIcons = new List<Image>();
+		private Image m_imgTools = null;
 
 		private const PwIcon m_pwObjectProtected = PwIcon.PaperLocked;
 		private const PwIcon m_pwObjectPlainText = PwIcon.PaperNew;
@@ -99,6 +94,27 @@ namespace KeePass.Forms
 			None = 0,
 			ByIndex,
 			ByRef
+		}
+
+		private sealed class EfxHistoryItem
+		{
+			public readonly PwEntry Entry;
+			public readonly bool IsHistoric;
+			public readonly bool IsViewable;
+
+			public readonly PwIcon Icon;
+			public readonly string Name;
+
+			public EfxHistoryItem(PwEntry pe, bool bHistoric, bool bViewable,
+				PwIcon ic, string strName)
+			{
+				this.Entry = pe;
+				this.IsHistoric = bHistoric;
+				this.IsViewable = bViewable;
+
+				this.Icon = ic;
+				this.Name = strName;
+			}
 		}
 
 		public event EventHandler<CancellableOperationEventArgs> EntrySaving;
@@ -160,10 +176,15 @@ namespace KeePass.Forms
 			get { return m_ctxAutoType; }
 		}
 
+		public ContextMenuStrip HistoryContextMenu
+		{
+			get { return m_ctxHst; }
+		}
+
 		private PwEntryFormTab m_eftInit = PwEntryFormTab.None;
 		[Browsable(false)]
 		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-		[DefaultValue((object)PwEntryFormTab.None)]
+		[DefaultValue(PwEntryFormTab.None)]
 		internal PwEntryFormTab InitialTab
 		{
 			// get { return m_eftInit; } // Internal, uncalled
@@ -193,6 +214,7 @@ namespace KeePass.Forms
 			Program.Translation.ApplyTo("KeePass.Forms.PwEntryForm.m_ctxStr", m_ctxStr.Items);
 			Program.Translation.ApplyTo("KeePass.Forms.PwEntryForm.m_ctxBinAttach", m_ctxBinAttach.Items);
 			Program.Translation.ApplyTo("KeePass.Forms.PwEntryForm.m_ctxAutoType", m_ctxAutoType.Items);
+			Program.Translation.ApplyTo("KeePass.Forms.PwEntryForm.m_ctxHst", m_ctxHst.Items);
 		}
 
 		public void InitEx(PwEntry pwEntry, PwEditMode pwMode, PwDatabase pwDatabase,
@@ -451,20 +473,13 @@ namespace KeePass.Forms
 
 		private void InitPropertiesTab()
 		{
-			m_clrForeground = m_pwEntry.ForegroundColor;
-			m_clrBackground = m_pwEntry.BackgroundColor;
-
-			if(!UIUtil.ColorsEqual(m_clrForeground, Color.Empty))
-				UIUtil.OverwriteButtonImage(m_btnPickFgColor, ref m_imgColorFg,
-					UIUtil.CreateColorBitmap24(m_btnPickFgColor, m_clrForeground));
-			if(!UIUtil.ColorsEqual(m_clrBackground, Color.Empty))
-				UIUtil.OverwriteButtonImage(m_btnPickBgColor, ref m_imgColorBg,
-					UIUtil.CreateColorBitmap24(m_btnPickBgColor, m_clrBackground));
+			m_btnPickFgColor.SelectedColor = m_pwEntry.ForegroundColor;
+			m_btnPickBgColor.SelectedColor = m_pwEntry.BackgroundColor;
 
 			UIUtil.SetChecked(m_cbCustomForegroundColor, !UIUtil.ColorsEqual(
-				m_clrForeground, Color.Empty));
+				m_pwEntry.ForegroundColor, Color.Empty));
 			UIUtil.SetChecked(m_cbCustomBackgroundColor, !UIUtil.ColorsEqual(
-				m_clrBackground, Color.Empty));
+				m_pwEntry.BackgroundColor, Color.Empty));
 
 			TagUtil.MakeInheritedTagsLink(m_linkTagsInh, m_pwEntry.ParentGroup, this);
 			m_tbTags.Text = StrUtil.TagsToString(m_pwEntry.Tags, true);
@@ -624,66 +639,127 @@ namespace KeePass.Forms
 
 		private void InitHistoryTab()
 		{
-			m_lblCreatedData.Text = TimeUtil.ToDisplayString(m_pwEntry.CreationTime);
-			m_lblModifiedData.Text = TimeUtil.ToDisplayString(m_pwEntry.LastModificationTime);
+			bool bStd = ((m_pwEditMode != PwEditMode.ViewReadOnlyEntry) && (m_mvec == null));
+
+			UIUtil.SetText(m_lblCreatedData, TimeUtil.ToDisplayString(
+				m_pwEntry.CreationTime));
+			UIUtil.SetText(m_lblModifiedData, TimeUtil.ToDisplayString(
+				m_pwEntry.LastModificationTime));
+			// UpdatePasswordModifiedTime(bStd ? m_pwEntry : null);
 
 			m_lvHistory.SmallImageList = m_ilIcons;
 
 			m_lvHistory.Columns.Add(KPRes.Version);
-			m_lvHistory.Columns.Add(KPRes.Title);
-			m_lvHistory.Columns.Add(KPRes.UserName);
+			m_lvHistory.Columns.Add(KPRes.Modified);
 			m_lvHistory.Columns.Add(KPRes.Size, 72, HorizontalAlignment.Right);
 
-			UpdateHistoryList(false);
-
-			if((m_pwEditMode == PwEditMode.ViewReadOnlyEntry) || (m_mvec != null))
+			UIUtil.AssignShortcut(m_ctxHstSelectAll, Keys.Control | Keys.A, null, true);
+			GAction<KeyEventArgs, bool> fOnKey = delegate(KeyEventArgs e, bool bDown)
 			{
-				m_lblPrev.Enabled = false;
-				m_lvHistory.Enabled = false;
+				if((e != null) && e.Control && !e.Alt && (e.KeyCode == Keys.A))
+				{
+					UIUtil.SetHandled(e, true);
+					if(bDown) OnCtxHstSelectAll(null, EventArgs.Empty);
+				}
+			};
+			m_lvHistory.KeyDown += ((sender, e) => { fOnKey(e, true); });
+			m_lvHistory.KeyUp += ((sender, e) => { fOnKey(e, false); });
+
+			// UpdateHistoryList(false, false); // Updated on tab switch
+
+			if(!bStd || ((m_pwEditMode == PwEditMode.AddNewEntry) &&
+				(m_vHistory.UCount == 0)))
+			{
+				UpdatePasswordModifiedTime(null);
+				UIUtil.SetEnabledFast(false, m_lblVersions, m_lvHistory);
 			}
 		}
 
-		private void UpdateHistoryList(bool bUpdateState)
+		private void UpdatePasswordModifiedTime(PwEntry pe)
 		{
-			UIScrollInfo s = UIUtil.GetScrollInfo(m_lvHistory, true);
+			bool b = (pe != null);
+			UIUtil.SetText(m_lblPasswordModifiedData, (b ?
+				EntryUtil.GetLastPasswordModTime(pe, true, true) : "?"));
+			UIUtil.SetEnabledFast(b, m_lblPasswordModified, m_lblPasswordModifiedData);
+		}
+
+		private void UpdateHistoryList(bool bResizeColumns, bool bUpdateState)
+		{
+			if(!m_lvHistory.Enabled) { Debug.Assert(m_vHistory.UCount == 0); return; }
+
+			PwObjectList<PwEntry> lHOrig = m_pwInitialEntry.History;
+			m_pwInitialEntry.History = m_vHistory; // SaveEntry sets the password
+			UpdatePasswordModifiedTime(m_pwInitialEntry);
+			m_pwInitialEntry.History = lHOrig;
+
+			List<PwEntry> lHE = new List<PwEntry>(m_vHistory);
+			lHE.Reverse();
+			Debug.Assert((lHE.Count < 2) || (lHE[0].LastModificationTime >=
+				lHE[lHE.Count - 1].LastModificationTime));
+			lHE.Sort(EntryUtil.CompareLastModReverse);
+
+			int cHI = 2 + lHE.Count;
+			List<EfxHistoryItem> lHI = new List<EfxHistoryItem>(cHI);
+
+			PwEntry pe = m_pwInitialEntry.CloneDeep();
+			SaveEntry(pe, false);
+			pe.History = new PwObjectList<PwEntry>(); // SaveEntry sets it to m_vHistory
+			lHI.Add(new EfxHistoryItem(pe, false, false, PwIcon.List,
+				KPRes.Dialog + " (" + KPRes.Unsaved + ")"));
+
+			pe = m_pwInitialEntry.CloneDeep();
+			pe.History.Clear(); // Exclude history from size estimation, ...
+			lHI.Add(new EfxHistoryItem(pe, false, true, PwIcon.PaperQ,
+				KPRes.Current + " (" + TimeUtil.ToDisplayString(
+				pe.LastModificationTime) + ")"));
+
+			foreach(PwEntry peH in lHE)
+				lHI.Add(new EfxHistoryItem(peH, true, true, PwIcon.Clock,
+					TimeUtil.ToDisplayString(peH.LastModificationTime)));
+
+			Debug.Assert(lHI.Count == cHI);
 
 			ImageList ilIcons = m_lvHistory.SmallImageList;
-			int ci = ((ilIcons != null) ? ilIcons.Images.Count : 0);
+			int cIcons = ((ilIcons != null) ? ilIcons.Images.Count : 0);
 
-			m_lvHistory.BeginUpdate();
-			m_lvHistory.Items.Clear();
+			Color clrSpecial = (UIUtil.IsDarkColor(m_lvHistory.BackColor) ?
+				Color.FromArgb(0, 255, 0) : Color.FromArgb(0, 128, 0));
 
-			foreach(PwEntry pe in m_vHistory)
+			PwGroup pg = m_pwEntry.ParentGroup;
+
+			ListViewItem[] vLvi = new ListViewItem[cHI];
+			for(int i = 0; i < cHI; ++i)
 			{
-				ListViewItem lvi = m_lvHistory.Items.Add(TimeUtil.ToDisplayString(
-					pe.LastModificationTime));
+				EfxHistoryItem hi = lHI[i];
+				pe = hi.Entry;
 
-				int idxIcon = (int)pe.IconId;
-				PwUuid pu = pe.CustomIconUuid;
-				if(!pu.Equals(PwUuid.Zero))
-				{
-					// The user may have deleted the custom icon (using
-					// the icon dialog accessible through this entry
-					// dialog); continuing to show the deleted custom
-					// icon would be confusing
-					int idxNew = m_pwDatabase.GetCustomIconIndex(pu);
-					if(idxNew >= 0) // Icon not deleted
-					{
-						int idxOrg = m_lOrgCustomIconIDs.IndexOf(pu);
-						if(idxOrg >= 0) idxIcon = (int)PwIcon.Count + idxOrg;
-						else { Debug.Assert(false); }
-					}
-				}
-				if(idxIcon < ci) lvi.ImageIndex = idxIcon;
+				ListViewItem lvi = new ListViewItem(hi.Name);
+				lvi.Tag = hi;
+
+				int iIcon = (int)hi.Icon;
+				if(iIcon < cIcons) lvi.ImageIndex = iIcon;
 				else { Debug.Assert(false); }
 
-				lvi.SubItems.Add(pe.Strings.ReadSafe(PwDefs.TitleField));
-				lvi.SubItems.Add(pe.Strings.ReadSafe(PwDefs.UserNameField));
+				string strMod = ((i == (cHI - 1)) ? DiffUtil.CueNew :
+					DiffUtil.GetDiffNames(lHI[i + 1].Entry, pg, m_pwDatabase,
+					pe, pg, m_pwDatabase, true));
+				lvi.SubItems.Add(strMod);
+
 				lvi.SubItems.Add(StrUtil.FormatDataSizeKB(pe.GetSize()));
+
+				if(!hi.IsHistoric) lvi.ForeColor = clrSpecial;
+
+				vLvi[i] = lvi;
 			}
 
+			UIScrollInfo s = UIUtil.GetScrollInfo(m_lvHistory, true);
+			m_lvHistory.BeginUpdate();
+			m_lvHistory.Items.Clear();
+			m_lvHistory.Items.AddRange(vLvi);
 			UIUtil.Scroll(m_lvHistory, s, true);
 			m_lvHistory.EndUpdate();
+
+			if(bResizeColumns) ResizeColumnHeaders();
 
 			if(bUpdateState) EnableControlsEx();
 		}
@@ -693,7 +769,7 @@ namespace KeePass.Forms
 			UIUtil.ResizeColumns(m_lvStrings, true);
 			UIUtil.ResizeColumns(m_lvBinaries, new int[] { 4, 1 }, true);
 			UIUtil.ResizeColumns(m_lvAutoType, true);
-			UIUtil.ResizeColumns(m_lvHistory, new int[] { 21, 20, 18, 11 }, true);
+			UIUtil.ResizeColumns(m_lvHistory, new int[] { 22, 37, 11 }, true);
 		}
 
 		private void OnFormLoad(object sender, EventArgs e)
@@ -725,12 +801,9 @@ namespace KeePass.Forms
 			UIUtil.SetToolTip(m_ttRect, m_btnAutoTypeDown, KPRes.MoveDown, true);
 
 			UIUtil.ConfigureToolTip(m_ttBalloon);
-			UIUtil.SetToolTip(m_ttBalloon, m_tbRepeatPassword, KPRes.PasswordRepeatHint, false);
 
-			UIUtil.AccSetName(m_dtExpireDateTime, m_cbExpires);
-			UIUtil.AccSetName(m_btnPickFgColor, KPRes.SelectColor);
-			UIUtil.AccSetName(m_btnPickBgColor, KPRes.SelectColor);
-			UIUtil.AccSetName(m_tbDefaultAutoTypeSeq, m_rbAutoTypeOverride);
+			AccessibilityEx.SetContext(m_tbDefaultAutoTypeSeq, m_rbAutoTypeOverride);
+			AccessibilityEx.SetContext(m_linkAutoTypeObfuscation, m_cbAutoTypeObfuscation);
 
 			m_ctxNotes.Attach(m_rtNotes, this);
 
@@ -800,9 +873,8 @@ namespace KeePass.Forms
 				m_cbHidePassword.Checked = (Program.Config.UI.Hiding.HideInEntryWindow || bForceHide);
 			else
 			{
-				AceColumn colPw = Program.Config.MainWindow.FindColumn(AceColumnType.Password);
-				m_cbHidePassword.Checked = (((colPw != null) ? colPw.HideWithAsterisks :
-					true) || bForceHide);
+				AceColumn c = Program.Config.MainWindow.FindColumn(AceColumnType.Password);
+				m_cbHidePassword.Checked = (((c == null) || c.HideWithAsterisks) || bForceHide);
 			}
 
 			InitEntryTab();
@@ -843,11 +915,17 @@ namespace KeePass.Forms
 				if(m_mvec.MultiAutoTypeObf)
 					MultipleValuesEx.ConfigureState(m_cbAutoTypeObfuscation, true);
 
-				m_lblCreatedData.Text = MultipleValuesEx.CueString;
+				UIUtil.SetText(m_lblCreatedData, MultipleValuesEx.CueString);
 				UIUtil.SetEnabledFast(false, m_lblCreated, m_lblCreatedData);
-				m_lblModifiedData.Text = MultipleValuesEx.CueString;
+				UIUtil.SetText(m_lblModifiedData, MultipleValuesEx.CueString);
 				UIUtil.SetEnabledFast(false, m_lblModified, m_lblModifiedData);
+				UIUtil.SetText(m_lblPasswordModifiedData, MultipleValuesEx.CueString);
+				UIUtil.SetEnabledFast(false, m_lblPasswordModified, m_lblPasswordModifiedData);
 			}
+
+			m_ctxToolsCopyInitialPassword.ToolTipText = KPRes.CopyInitialPasswordDesc;
+			m_ctxToolsCopyInitialPassword.Enabled = !m_pwInitialEntry.Strings.GetSafe(
+				PwDefs.PasswordField).IsEmpty;
 
 			m_bInitializing = false;
 
@@ -915,10 +993,13 @@ namespace KeePass.Forms
 			int nBinSel = m_lvBinaries.SelectedIndices.Count;
 			int nAutoType = m_lvAutoType.Items.Count;
 			int nAutoTypeSel = m_lvAutoType.SelectedIndices.Count;
-			int nHistorySel = m_lvHistory.SelectedIndices.Count;
 
 			bool bAutoType = (m_cbAutoTypeEnabled.CheckState != CheckState.Unchecked);
 			bool bAutoTypeCustomEdit = (bEdit && !bMulti && bAutoType);
+
+			List<EfxHistoryItem> lHistorySel = GetSelectedHistoryItems();
+			int nHistorySel = lHistorySel.Count;
+			bool bHistoricOnly = ContainsHistoricItemsOnly(lHistorySel);
 
 			m_btnStrEdit.Enabled = (nStringsSel == 1); // Supports read-only
 			m_btnStrDelete.Enabled = (bEdit && (nStringsSel >= 1));
@@ -928,6 +1009,8 @@ namespace KeePass.Forms
 			UIUtil.SetEnabledFast((bEdit && !bMulti && (nStringsSel >= 1)),
 				m_ctxStrMoveTo, m_ctxStrMoveToTitle, m_ctxStrMoveToUserName,
 				m_ctxStrMoveToPassword, m_ctxStrMoveToUrl, m_ctxStrMoveToNotes);
+			UIUtil.SetEnabledFast((bEdit && !bMulti), m_ctxStrOtpGen,
+				m_ctxToolsOtpGen);
 
 			m_btnBinDelete.Enabled = (bEdit && (nBinSel >= 1));
 			m_btnBinOpen.Enabled = (nBinSel == 1);
@@ -972,9 +1055,16 @@ namespace KeePass.Forms
 
 			m_cbAutoTypeObfuscation.Enabled = (bEdit && bAutoType);
 
-			UIUtil.SetEnabledFast((bEdit && !bMulti && (nHistorySel == 1)),
-				m_btnHistoryView, m_btnHistoryRestore);
-			m_btnHistoryDelete.Enabled = (bEdit && !bMulti && (nHistorySel >= 1));
+			bool bHistory = (bEdit && !bMulti);
+			m_btnHistoryView.Enabled = (bHistory && (nHistorySel == 1) &&
+				lHistorySel[0].IsViewable);
+			m_btnHistoryCompare.Enabled = (bHistory && (nHistorySel == 2));
+			m_btnHistoryDelete.Enabled = (bHistory && (nHistorySel >= 1) && bHistoricOnly);
+			m_btnHistoryRestore.Enabled = (bHistory && (nHistorySel == 1) && bHistoricOnly &&
+				!HasModifiedEntryEx());
+
+			bool bHistoryEntries = (bHistory && (m_vHistory.UCount != 0));
+			UIUtil.SetEnabledFast(bHistoryEntries, m_ctxHstSelectAll, m_ctxHstDeleteAll);
 		}
 
 		private bool SaveEntry(PwEntry peTarget, bool bValidate)
@@ -1012,9 +1102,9 @@ namespace KeePass.Forms
 			peTarget.Binaries = m_vBinaries;
 
 			peTarget.ForegroundColor = (m_cbCustomForegroundColor.Checked ?
-				m_clrForeground : Color.Empty);
+				m_btnPickFgColor.SelectedColor : Color.Empty);
 			peTarget.BackgroundColor = (m_cbCustomBackgroundColor.Checked ?
-				m_clrBackground : Color.Empty);
+				m_btnPickBgColor.SelectedColor : Color.Empty);
 
 			peTarget.Tags = StrUtil.StringToTags(m_tbTags.Text);
 			peTarget.OverrideUrl = m_cmbOverrideUrl.Text;
@@ -1101,11 +1191,7 @@ namespace KeePass.Forms
 
 			m_icgPassword.Release();
 
-			if(m_pgmPassword != null)
-			{
-				m_pgmPassword.Dispose();
-				m_pgmPassword = null;
-			}
+			if(m_pgmPassword != null) { m_pgmPassword.Dispose(); m_pgmPassword = null; }
 			else { Debug.Assert(false); }
 
 			m_ctxNotes.Detach();
@@ -1133,10 +1219,7 @@ namespace KeePass.Forms
 
 			if(m_imgTools != null) // Only dispose scaled image
 				UIUtil.DisposeButtonImage(m_btnTools, ref m_imgTools);
-
 			UIUtil.DisposeButtonImage(m_btnStandardExpires, ref m_imgStdExpire);
-			UIUtil.DisposeButtonImage(m_btnPickFgColor, ref m_imgColorFg);
-			UIUtil.DisposeButtonImage(m_btnPickBgColor, ref m_imgColorBg);
 
 			GlobalWindowManager.RemoveWindow(this);
 		}
@@ -1223,12 +1306,8 @@ namespace KeePass.Forms
 
 			if(nSelCount == 1)
 			{
-				SaveFileDialogEx sfd = UIUtil.CreateSaveFileDialog(KPRes.AttachmentSave,
-					UrlUtil.GetSafeFileName(lvsc[0].Text), UIUtil.CreateFileTypeFilter(
-					null, null, true), 1, null, AppDefs.FileDialogContext.Attachments);
-
-				if(sfd.ShowDialog() == DialogResult.OK)
-					SaveAttachmentTo(lvsc[0], sfd.FileName, false);
+				string str = FileDialogsEx.ShowAttachmentSaveFileDialog(lvsc[0].Text);
+				if(!string.IsNullOrEmpty(str)) SaveAttachmentTo(lvsc[0], str, false);
 			}
 			else // nSelCount > 1
 			{
@@ -1314,14 +1393,38 @@ namespace KeePass.Forms
 			UpdateAutoTypeList(ListSelRestore.None, null, false, true);
 		}
 
+		private List<EfxHistoryItem> GetSelectedHistoryItems()
+		{
+			ListView.SelectedListViewItemCollection lvsic = m_lvHistory.SelectedItems;
+			List<EfxHistoryItem> l = new List<EfxHistoryItem>(lvsic.Count);
+
+			foreach(ListViewItem lvi in lvsic)
+			{
+				EfxHistoryItem hi = ((lvi != null) ? (lvi.Tag as EfxHistoryItem) : null);
+				if((hi == null) || (hi.Entry == null)) { Debug.Assert(false); continue; }
+
+				l.Add(hi);
+			}
+
+			return l;
+		}
+
+		private static bool ContainsHistoricItemsOnly(List<EfxHistoryItem> l)
+		{
+			foreach(EfxHistoryItem hi in l)
+			{
+				if(!hi.IsHistoric) return false;
+			}
+
+			return true;
+		}
+
 		private void OnBtnHistoryView(object sender, EventArgs e)
 		{
-			Debug.Assert(m_vHistory.UCount == m_lvHistory.Items.Count);
+			List<EfxHistoryItem> l = GetSelectedHistoryItems();
+			if((l.Count != 1) || !l[0].IsViewable) return; // No assert (item activation)
 
-			ListView.SelectedIndexCollection lvsic = m_lvHistory.SelectedIndices;
-			if(lvsic.Count != 1) { Debug.Assert(false); return; }
-
-			PwEntry pe = m_vHistory.GetAt((uint)lvsic[0]);
+			PwEntry pe = l[0].Entry;
 			if(pe == null) { Debug.Assert(false); return; }
 
 			PwEntryForm pwf = new PwEntryForm();
@@ -1331,37 +1434,90 @@ namespace KeePass.Forms
 			UIUtil.ShowDialogAndDestroy(pwf);
 		}
 
+		private void OnBtnHistoryCompare(object sender, EventArgs e)
+		{
+			List<EfxHistoryItem> l = GetSelectedHistoryItems();
+			if(l.Count != 2) { Debug.Assert(false); return; }
+
+			PwEntry peA = l[1].Entry, peB = l[0].Entry;
+			if(peA.LastModificationTime > peB.LastModificationTime)
+			{
+				Debug.Assert(false);
+				PwEntry peT = peA;
+				peA = peB;
+				peB = peT;
+			}
+
+			PwGroup pg = m_pwEntry.ParentGroup;
+			DiffUtil.ShowDiff(peA, pg, m_pwDatabase, peB, pg, m_pwDatabase);
+		}
+
 		private void OnBtnHistoryDelete(object sender, EventArgs e)
 		{
-			Debug.Assert(m_vHistory.UCount == m_lvHistory.Items.Count);
+			List<EfxHistoryItem> l = GetSelectedHistoryItems();
+			bool bHistoricOnly = ContainsHistoricItemsOnly(l);
+			if((l.Count == 0) || !bHistoricOnly) { Debug.Assert(false); return; }
 
-			ListView.SelectedIndexCollection lvsic = m_lvHistory.SelectedIndices;
-			int n = lvsic.Count; // Getting Count sends a message
-			if(n == 0) return;
+			foreach(EfxHistoryItem hi in l)
+			{
+				if(!m_vHistory.Remove(hi.Entry)) { Debug.Assert(false); }
+			}
 
-			// LVSIC: one access by index requires O(n) time, thus copy
-			// all to an array (which requires O(1) for each element)
-			int[] v = new int[n];
-			lvsic.CopyTo(v, 0);
+			UpdateHistoryList(true, true);
+		}
 
-			for(int i = 0; i < n; ++i)
-				m_vHistory.RemoveAt((uint)v[n - i - 1]);
-
-			UpdateHistoryList(true);
-			ResizeColumnHeaders();
+		private void OnBtnHistoryMore(object sender, EventArgs e)
+		{
+			m_ctxHst.ShowEx(m_btnHistoryMore);
 		}
 
 		private void OnBtnHistoryRestore(object sender, EventArgs e)
 		{
-			Debug.Assert(m_vHistory.UCount == m_lvHistory.Items.Count);
+			List<EfxHistoryItem> l = GetSelectedHistoryItems();
+			bool bHistoricOnly = ContainsHistoricItemsOnly(l);
+			if((l.Count != 1) || !bHistoricOnly) { Debug.Assert(false); return; }
 
-			ListView.SelectedIndexCollection lvsic = m_lvHistory.SelectedIndices;
-			if(lvsic.Count != 1) { Debug.Assert(false); return; }
+			if(HasModifiedEntryEx()) { Debug.Assert(false); return; }
 
-			m_pwEntry.RestoreFromBackup((uint)lvsic[0], m_pwDatabase);
+			PwObjectList<PwEntry> lC = m_vHistory;
+			PwObjectList<PwEntry> lE = m_pwEntry.History;
+			if(lC.UCount != lE.UCount) { Debug.Assert(false); return; }
+
+			int i = lC.IndexOf(l[0].Entry);
+			if(i < 0) { Debug.Assert(false); return; }
+
+			if(lC.GetAt((uint)i).LastModificationTime != lE.GetAt((uint)i).LastModificationTime)
+			{
+				Debug.Assert(false);
+				return;
+			}
+
+			m_pwEntry.RestoreFromBackup((uint)i, m_pwDatabase);
 			m_pwEntry.Touch(true, false);
 			m_bTouchedOnce = true;
+			m_bForceClosing = true;
 			this.DialogResult = DialogResult.OK; // Doesn't invoke OnBtnOK
+		}
+
+		private void OnCtxHstSelectAll(object sender, EventArgs e)
+		{
+			foreach(ListViewItem lvi in m_lvHistory.Items)
+			{
+				EfxHistoryItem hi = ((lvi != null) ? (lvi.Tag as EfxHistoryItem) : null);
+				if(hi == null) { Debug.Assert(false); continue; }
+
+				lvi.Selected = hi.IsHistoric;
+			}
+
+			m_lvHistory.Select();
+		}
+
+		private void OnCtxHstDeleteAll(object sender, EventArgs e)
+		{
+			if(!m_ctxHstDeleteAll.Enabled) { Debug.Assert(false); return; }
+
+			m_vHistory.Clear();
+			UpdateHistoryList(true, true);
 		}
 
 		private void OnHistorySelectedIndexChanged(object sender, EventArgs e)
@@ -1379,7 +1535,8 @@ namespace KeePass.Forms
 			EnableControlsEx();
 		}
 
-		private void SetExpireIn(int nYears, int nMonths, int nDays)
+		// Public for plugins
+		public void SetExpireIn(int nYears, int nMonths, int nDays)
 		{
 			DateTime dt = DateTime.Now; // Not UTC
 			if((nYears != 0) || (nMonths != 0) || (nDays != 0))
@@ -1507,20 +1664,11 @@ namespace KeePass.Forms
 							int cbName = MemUtil.BytesToInt32(MemUtil.Read(ms, 4));
 							string strName = StrUtil.Utf8.GetString(MemUtil.Read(ms, cbName));
 							int cbValue = MemUtil.BytesToInt32(MemUtil.Read(ms, 4));
-							byte[] pbValue = MemUtil.Read(ms, cbValue);
-							bool bProt = ((ms.ReadByte() & 1) != 0);
+							string strValue = StrUtil.Utf8.GetString(MemUtil.Read(ms, cbValue));
+							bool bProtect = ((ms.ReadByte() & 1) != 0);
 
-							for(int i = 1; i < int.MaxValue; ++i)
-							{
-								string strNameFull = ((i == 1) ? strName :
-									(strName + " (" + i.ToString() + ")"));
-								if(!m_vStrings.Exists(strNameFull))
-								{
-									m_vStrings.Set(strNameFull, new ProtectedString(
-										bProt, pbValue));
-									break;
-								}
-							}
+							ImportUtil.CreateFieldWithIndex(m_vStrings, strName,
+								strValue, bProtect, true);
 						}
 						else throw new FormatException();
 					}
@@ -1646,7 +1794,7 @@ namespace KeePass.Forms
 
 			UIUtil.DestroyForm(ipf);
 
-			UpdateHistoryList(true); // User may have deleted a custom icon
+			// UpdateHistoryList(false, true); // User may have deleted a custom icon
 		}
 
 		private void OnAutoTypeSeqInheritCheckedChanged(object sender, EventArgs e)
@@ -1772,28 +1920,6 @@ namespace KeePass.Forms
 			OnBtnStrEdit(sender, e);
 		}
 
-		private void OnPickForegroundColor(object sender, EventArgs e)
-		{
-			Color? clr = UIUtil.ShowColorDialog(m_clrForeground);
-			if(clr.HasValue)
-			{
-				m_clrForeground = clr.Value;
-				UIUtil.OverwriteButtonImage(m_btnPickFgColor, ref m_imgColorFg,
-					UIUtil.CreateColorBitmap24(m_btnPickFgColor, m_clrForeground));
-			}
-		}
-
-		private void OnPickBackgroundColor(object sender, EventArgs e)
-		{
-			Color? clr = UIUtil.ShowColorDialog(m_clrBackground);
-			if(clr.HasValue)
-			{
-				m_clrBackground = clr.Value;
-				UIUtil.OverwriteButtonImage(m_btnPickBgColor, ref m_imgColorBg,
-					UIUtil.CreateColorBitmap24(m_btnPickBgColor, m_clrBackground));
-			}
-		}
-
 		private void OnCustomForegroundColorCheckedChanged(object sender, EventArgs e)
 		{
 			EnableControlsEx();
@@ -1897,7 +2023,9 @@ namespace KeePass.Forms
 		private void OnCtxToolsHelp(object sender, EventArgs e)
 		{
 			if(m_tabMain.SelectedTab == m_tabAdvanced)
-				AppHelp.ShowHelp(AppDefs.HelpTopics.Entry, AppDefs.HelpTopics.EntryStrings);
+				AppHelp.ShowHelp(AppDefs.HelpTopics.Entry, AppDefs.HelpTopics.EntryAdvanced);
+			else if(m_tabMain.SelectedTab == m_tabProperties)
+				AppHelp.ShowHelp(AppDefs.HelpTopics.Entry, AppDefs.HelpTopics.EntryProperties);
 			else if(m_tabMain.SelectedTab == m_tabAutoType)
 				AppHelp.ShowHelp(AppDefs.HelpTopics.Entry, AppDefs.HelpTopics.EntryAutoType);
 			else if(m_tabMain.SelectedTab == m_tabHistory)
@@ -2003,6 +2131,15 @@ namespace KeePass.Forms
 			CreateFieldReferenceIn(m_rtNotes, PwDefs.NotesField, "\r\n");
 		}
 
+		private bool HasModifiedEntryEx()
+		{
+			PwEntry pe = m_pwInitialEntry.CloneDeep();
+			SaveEntry(pe, false);
+
+			return (!pe.EqualsEntry(m_pwInitialEntry, m_cmpOpt,
+				MemProtCmpMode.CustomOnly) || !m_icgPassword.ValidateData(false));
+		}
+
 		private bool m_bClosing = false; // Mono bug workaround
 		private void OnFormClosing(object sender, FormClosingEventArgs e)
 		{
@@ -2015,52 +2152,43 @@ namespace KeePass.Forms
 		private void HandleFormClosing(FormClosingEventArgs e)
 		{
 			bool bCancel = false;
-			if(!m_bForceClosing && (m_pwEditMode != PwEditMode.ViewReadOnlyEntry))
+			if(!m_bForceClosing && (m_pwEditMode != PwEditMode.ViewReadOnlyEntry) &&
+				HasModifiedEntryEx())
 			{
-				PwEntry pe = m_pwInitialEntry.CloneDeep();
-				SaveEntry(pe, false);
+				string strTitle = m_tbTitle.Text.Trim();
+				string strHeader = ((strTitle.Length == 0) ? string.Empty :
+					(KPRes.Entry + @" '" + strTitle + @"'"));
+				string strText = KPRes.SaveBeforeCloseEntry;
 
-				bool bModified = !pe.EqualsEntry(m_pwInitialEntry, m_cmpOpt,
-					MemProtCmpMode.CustomOnly);
-				bModified |= !m_icgPassword.ValidateData(false);
-
-				if(bModified)
+				if(m_mvec != null)
 				{
-					string strTitle = pe.Strings.ReadSafe(PwDefs.TitleField).Trim();
-					string strHeader = ((strTitle.Length == 0) ? string.Empty :
-						(KPRes.Entry + @" '" + strTitle + @"'"));
-					string strText = KPRes.SaveBeforeCloseEntry;
-
-					if(m_mvec != null)
-					{
-						strHeader = string.Empty;
-						strText = KPRes.SaveBeforeCloseQuestion;
-					}
-
-					VistaTaskDialog dlg = new VistaTaskDialog();
-					dlg.CommandLinks = false;
-					dlg.Content = strText;
-					dlg.MainInstruction = strHeader;
-					dlg.WindowTitle = PwDefs.ShortProductName;
-					dlg.SetIcon(VtdCustomIcon.Question);
-					dlg.AddButton((int)DialogResult.Yes, KPRes.YesCmd, null);
-					dlg.AddButton((int)DialogResult.No, KPRes.NoCmd, null);
-					dlg.AddButton((int)DialogResult.Cancel, KPRes.Cancel, null);
-					dlg.DefaultButtonID = (int)DialogResult.Yes;
-
-					DialogResult dr;
-					if(dlg.ShowDialog(this)) dr = (DialogResult)dlg.Result;
-					else dr = MessageService.Ask(strText, PwDefs.ShortProductName,
-						MessageBoxButtons.YesNoCancel);
-
-					if((dr == DialogResult.Yes) || (dr == DialogResult.OK))
-					{
-						bCancel = !SaveEntry(m_pwEntry, true);
-						if(!bCancel) this.DialogResult = DialogResult.OK;
-					}
-					else if((dr == DialogResult.Cancel) || (dr == DialogResult.None))
-						bCancel = true;
+					strHeader = string.Empty;
+					strText = KPRes.SaveBeforeCloseQuestion;
 				}
+
+				VistaTaskDialog dlg = new VistaTaskDialog();
+				dlg.CommandLinks = false;
+				dlg.Content = strText;
+				dlg.MainInstruction = strHeader;
+				dlg.WindowTitle = PwDefs.ShortProductName;
+				dlg.SetIcon(VtdCustomIcon.Question);
+				dlg.AddButton((int)DialogResult.Yes, KPRes.YesCmd, null);
+				dlg.AddButton((int)DialogResult.No, KPRes.NoCmd, null);
+				dlg.AddButton((int)DialogResult.Cancel, KPRes.Cancel, null);
+				dlg.DefaultButtonID = (int)DialogResult.Yes;
+
+				DialogResult dr;
+				if(dlg.ShowDialog(this)) dr = (DialogResult)dlg.Result;
+				else dr = MessageService.Ask(strText, PwDefs.ShortProductName,
+					MessageBoxButtons.YesNoCancel);
+
+				if((dr == DialogResult.Yes) || (dr == DialogResult.OK))
+				{
+					bCancel = !SaveEntry(m_pwEntry, true);
+					if(!bCancel) this.DialogResult = DialogResult.OK;
+				}
+				else if((dr == DialogResult.Cancel) || (dr == DialogResult.None))
+					bCancel = true;
 			}
 
 			if(bCancel)
@@ -2159,11 +2287,12 @@ namespace KeePass.Forms
 
 		private void OnCtxBinNew(object sender, EventArgs e)
 		{
-			string strName;
-			for(int i = 0; ; ++i)
+			string strName = null;
+			NumberFormatInfo nfi = NumberFormatInfo.InvariantInfo;
+			for(int i = 1; i < int.MaxValue; ++i)
 			{
 				strName = KPRes.New;
-				if(i >= 1) strName += " (" + i.ToString() + ")";
+				if(i >= 2) strName += " (" + i.ToString(nfi) + ")";
 				strName += ".rtf";
 
 				if(m_vBinaries.Get(strName) == null) break;
@@ -2238,11 +2367,11 @@ namespace KeePass.Forms
 		{
 			List<KeyValuePair<string, Image>> l = new List<KeyValuePair<string, Image>>();
 
-			AddOverrideUrlItem(l, "cmd://{INTERNETEXPLORER} \"{URL}\"",
-				AppLocator.InternetExplorerPath);
-			AddOverrideUrlItem(l, "cmd://{INTERNETEXPLORER} -private \"{URL}\"",
-				AppLocator.InternetExplorerPath);
-			AddOverrideUrlItem(l, "microsoft-edge:{URL}",
+			// AddOverrideUrlItem(l, "microsoft-edge:{URL}",
+			//	AppLocator.EdgePath);
+			AddOverrideUrlItem(l, "cmd://{EDGE} \"{URL}\"",
+				AppLocator.EdgePath);
+			AddOverrideUrlItem(l, "cmd://{EDGE} --inprivate \"{URL}\"",
 				AppLocator.EdgePath);
 			AddOverrideUrlItem(l, "cmd://{FIREFOX} \"{URL}\"",
 				AppLocator.FirefoxPath);
@@ -2252,6 +2381,10 @@ namespace KeePass.Forms
 				AppLocator.ChromePath);
 			AddOverrideUrlItem(l, "cmd://{GOOGLECHROME} --incognito \"{URL}\"",
 				AppLocator.ChromePath);
+			AddOverrideUrlItem(l, "cmd://{INTERNETEXPLORER} \"{URL}\"",
+				AppLocator.InternetExplorerPath);
+			AddOverrideUrlItem(l, "cmd://{INTERNETEXPLORER} -private \"{URL}\"",
+				AppLocator.InternetExplorerPath);
 			AddOverrideUrlItem(l, "cmd://{OPERA} \"{URL}\"",
 				AppLocator.OperaPath);
 			AddOverrideUrlItem(l, "cmd://{OPERA} --private \"{URL}\"",
@@ -2487,6 +2620,34 @@ namespace KeePass.Forms
 			foreach(ListViewItem lvi in m_lvAutoType.Items)
 				lvi.Selected = true;
 			m_lvAutoType.EndUpdate();
+		}
+
+		private void OnCtxStrOtpGen(object sender, EventArgs e)
+		{
+			UpdateEntryStrings(true, false, false);
+
+			OtpGeneratorForm dlg = new OtpGeneratorForm();
+			dlg.InitEx(m_vStrings, m_pwDatabase);
+
+			if(UIUtil.ShowDialogAndDestroy(dlg) == DialogResult.OK)
+				UpdateEntryStrings(false, true, true);
+		}
+
+		private void OnCtxToolsOtpGen(object sender, EventArgs e)
+		{
+			OnCtxStrOtpGen(sender, e);
+		}
+
+		private void OnCtxToolsCopyInitialPassword(object sender, EventArgs e)
+		{
+			string str = m_pwInitialEntry.Strings.ReadSafe(PwDefs.PasswordField);
+			ClipboardUtil.Copy(str, false, true, null, null, this.Handle);
+		}
+
+		private void OnTabMainSelectedIndexChanged(object sender, EventArgs e)
+		{
+			if(m_tabMain.SelectedTab == m_tabHistory)
+				UpdateHistoryList(true, true);
 		}
 	}
 }

@@ -1,6 +1,6 @@
 /*
   KeePass Password Safe - The Open-Source Password Manager
-  Copyright (C) 2003-2022 Dominik Reichl <dominik.reichl@t-online.de>
+  Copyright (C) 2003-2024 Dominik Reichl <dominik.reichl@t-online.de>
 
   This program is free software; you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -300,9 +300,7 @@ namespace KeePass.DataExchange.Formats
 			}
 
 #if DEBUG
-			List<string> l = new List<string>();
-			l.Add("Tag 1");
-			l.Add("Tag 2");
+			List<string> l = new List<string> { "Tag 1", "Tag 2" };
 			Debug.Assert(StrUtil.TagsToString(l, false) == "Tag 1;Tag 2");
 #endif
 
